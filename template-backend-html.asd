@@ -12,7 +12,11 @@
   :pathname "src"
   :serial t
   :components ((:file "package")
-               (:file "stub"))
+               (:file "markup")
+               (:file "nodes")
+               (:file "lowering")
+               (:file "syntax")
+               (:file "environment"))
   :in-order-to ((test-op (test-op "template-backend-html/tests"))))
 
 (defsystem "template-backend-html/tests"
