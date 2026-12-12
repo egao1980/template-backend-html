@@ -187,13 +187,18 @@ string, unchecked."
       (:url-list (%replace-urls value (%token-spans value 0 (length value)) #'check))
       (t value))))
 
-;;; ---- the template filter ----
-;;; The :jinja-html lowering writes a URL attribute whose scheme a value may
-;;; decide as (:filter "html_url" (:list PART...) KINDS ATTRIBUTE ELEMENT):
-;;; PART the literal text or the value expression of each part, KINDS a
-;;; string with #\l (literal) or #\d (value) per part. The parts are joined
-;;; as the attribute would be (TEMPLATE-WRITE-STRING for values) and checked,
-;;; unless every value part is a SAFE-URL.
+;;; ---- the template filter and the emitters ----
+;;; (:filter "html_url" (:list PART...) KINDS ATTRIBUTE ELEMENT): PART the
+;;; literal text or the value of each part, KINDS a string with #\l
+;;; (literal) or #\d (value) per part. The parts are joined as the attribute
+;;; would be (TEMPLATE-WRITE-STRING for values) and checked, unless every
+;;; value part is a SAFE-URL.
+;;;
+;;; 0.3.0 (#9): the markup and nodes emitters call it from
+;;; TP:EMITTER-ATTRIBUTE-VALUE (%URL-ATTRIBUTE-VALUE), so every front end
+;;; (:jinja-html, Lisp syntax, hand-written IR) gets the check, through the
+;;; rendering environment's "html_url" (its :URL-POLICY). The :jinja-html
+;;; lowering no longer writes the filter: a value is checked once.
 
 (defun url-filter (&optional policy)
   "The \"html_url\" filter function for POLICY (NIL: *URL-POLICY* when called)."
@@ -214,3 +219,34 @@ string, unchecked."
                                                :element (and element (not (eq element :null)) element))))))
 
 (tp:register-template-filter "html_url" (url-filter) :safe t)
+
+;;; A literal prefix that already holds a colon (the template's own scheme)
+;;; or a character no scheme has ("/u/{{ id }}", "#{{ a }}", "?q={{ q }}")
+;;; settles the scheme, as in Go html/template. srcset and URL lists: any
+;;; value part is checked.
+
+(defun %scheme-settled-p (text)
+  "Does the literal TEXT before the first value of a URL settle its scheme?"
+  (let ((text (remove-if (lambda (c) (member c '(#\Tab #\Newline #\Return)))
+                         (string-left-trim (loop for i from 0 to 32 collect (code-char i))
+                                           text))))
+    (and (plusp (length text))
+         (or (not (%ascii-alpha-p (char text 0)))
+             (find-if-not #'%scheme-char-p text)))))
+
+(defun %url-attribute-value (tag name parts)
+  "PARTS (TP:EMITTER-ATTRIBUTE-VALUE's) of the attribute NAME of TAG,
+checked by the environment's html_url filter when a value may decide a URL
+in it; NIL when there is nothing to check."
+  (let ((kind (url-attribute-kind name)))
+    (when (and kind
+               (find-if (lambda (part) (member (car part) '(:value :expr))) parts)
+               (not (and (eq kind :url)
+                         (eq (car (first parts)) :text)
+                         (%scheme-settled-p (cdr (first parts))))))
+      (flet ((name-string (x) (if (symbolp x) (string-downcase (symbol-name x)) (string x))))
+        (funcall (or (tp:find-template-filter "html_url") (url-filter))
+                 (map 'vector #'cdr parts)
+                 (map 'string (lambda (part) (if (eq (car part) :text) #\l #\d)) parts)
+                 (name-string name)
+                 (name-string tag))))))

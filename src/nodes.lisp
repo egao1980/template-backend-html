@@ -19,6 +19,10 @@
         (push node (html:html-element-children open))
         (push node (%top e)))))
 
+;;; URL attributes (0.3.0, #9; url.lisp): checked here, for any front end.
+(defmethod tp:emitter-attribute-value ((e html-node-emitter) tag name parts)
+  (or (%url-attribute-value tag name parts) (call-next-method)))
+
 (defmethod tp:begin-element ((e html-node-emitter) tag attrs)
   (let ((element (html:make-html-element
                   tag

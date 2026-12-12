@@ -38,6 +38,10 @@
 (defmethod tp:template-string ((value html:safe-url))
   (html:safe-url-string value))
 
+;;; URL attributes (0.3.0, #9; url.lisp): checked here, for any front end.
+(defmethod tp:emitter-attribute-value ((e markup-emitter) tag name parts)
+  (or (%url-attribute-value tag name parts) (call-next-method)))
+
 (defun %value-string (value)
   "VALUE's output string: a safe-html value's own string, else the string
 the text emitter writes (the rendering template's syntax decides)."

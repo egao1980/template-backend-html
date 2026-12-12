@@ -33,7 +33,7 @@ The markup emitter also takes plain Jinja or Mustache IR: literal text as is, va
 - Trusted: an html-protocol `safe-url` value (data, or `{{ u|safe_url }}`). `safe-html` is not trusted here: captures and macro output are `safe-html` too.
 - The policy is a policy-protocol policy (action `"url"`, resource the scheme, context `(attribute NAME)` and `(element NAME)`; only `:permit` allows). `(make-url-policy :schemes '("https" "tel"))`; per environment `(make-jinja-html-environment :url-policy p)`, otherwise `*url-policy*` at render time.
 - A refused URL signals `unsafe-url` (`signal`, not an error) with a `use-value` restart; `url-decision` returns the policy decision (`policy-proof-text` says why).
-- Lisp IR: `(:filter "html_url" (:list PART...) KINDS ATTRIBUTE ELEMENT)` (see `src/url.lisp`), or call `check-url` / `check-url-attribute` on values.
+- Any front end (0.3.0): the markup and nodes emitters check URL attributes in `emitter-attribute-value` (template-protocol 0.8.0), so Lisp syntax and hand-written IR (`(:attr "href" (:var "u"))`) get the same check as `:jinja-html`. Call `check-url` / `check-url-attribute` on values elsewhere.
 
 ```lisp
 (template-protocol:render-template
@@ -45,7 +45,22 @@ The markup emitter also takes plain Jinja or Mustache IR: literal text as is, va
 
 Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/template.md), section "template-backend-html (T2)". Tests: `cl-repo test` (the sealed T2 contract, compiled and interpreted).
 
+**safe-html with `+` and `~` (0.3.0).** As Jinja's `Markup`: when one side is `safe-html` the other side is escaped and the result stays `safe-html` (`tp:template-add` / `tp:template-concat` methods, any front end). `safe-html + 1` is an error, as in Jinja. Checked against Jinja 3.1.6 with autoescape (`tests/fixtures/`).
+
+```lisp
+(html-protocol:safe-html-string
+ (template-protocol:template-add (html-protocol:safe-html "<b>") "<i>"))
+;; => "<b>&lt;i&gt;"
+```
+
 ## Changes
+
+### 0.3.0
+
+- URL check moved into the emitters (`emitter-attribute-value` methods on `markup-emitter` and `html-node-emitter`): hand-written IR and other front ends are checked too. The `:jinja-html` lowering no longer writes `html_url` (a value is checked once) (#9).
+- `+` and `~` with `safe-html` through `template-add` / `template-concat` (Jinja `Markup`). `:jinja-html` no longer lowers `~` to `html_concat`; the environment's `string` filter keeps `safe-html` (Jinja's `soft_str`) (#4).
+- Syntax error and element positions after text Jinja merged across a comment, a raw block or whitespace control are now right (template-backend-jinja `text-segments`) (#2).
+- template-protocol 0.8.0, template-backend-jinja 0.7.0.
 
 ### 0.2.1
 
