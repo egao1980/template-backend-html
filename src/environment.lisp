@@ -22,13 +22,26 @@
 (defun %filter-tojson (value &rest args)
   (html:safe-html (apply *jinja-tojson* value args)))
 
-(defun make-jinja-html-environment (&rest args &key filters &allow-other-keys)
+(defun %filter-safe-url (value)
+  (if (html:safe-url-p value)
+      value
+      (html:safe-url (%value-string value))))
+
+(defun make-jinja-html-environment (&rest args &key filters (url-policy nil url-policy-p)
+                                    &allow-other-keys)
   "MAKE-JINJA-ENVIRONMENT with :syntax :jinja-html, :emitter :html-markup and
-the HTML filters (safe, escape, e, tojson). ARGS override these."
-  (apply #'j:make-jinja-environment
-         :filters (append (list (list "safe" #'%filter-safe :safe t)
-                                (list "escape" #'%filter-escape :safe t)
-                                (list "e" #'%filter-escape :safe t)
-                                (list "tojson" #'%filter-tojson :safe t))
-                          filters)
-         (append args (list :syntax :jinja-html :emitter :html-markup))))
+the HTML filters (safe, escape, e, tojson, safe_url). ARGS override these.
+URL-POLICY (0.2.0): the policy-protocol policy for URL attribute schemes in
+this environment (url.lisp; default *URL-POLICY* at render time)."
+  (let ((args (loop for (key value) on args by #'cddr
+                    unless (eq key :url-policy) append (list key value))))
+    (apply #'j:make-jinja-environment
+           :filters (append (list (list "safe" #'%filter-safe :safe t)
+                                  (list "escape" #'%filter-escape :safe t)
+                                  (list "e" #'%filter-escape :safe t)
+                                  (list "tojson" #'%filter-tojson :safe t)
+                                  (list "safe_url" #'%filter-safe-url :safe t))
+                            (and url-policy-p
+                                 (list (list "html_url" (url-filter url-policy) :safe t)))
+                            filters)
+           (append args (list :syntax :jinja-html :emitter :html-markup)))))

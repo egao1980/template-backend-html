@@ -374,10 +374,22 @@ branch between attributes (ends with its input). (values ATTRS SELF-CLOSING-P)."
                (%fail (%position in) "~A in the unquoted value of ~A in <~A>"
                       (%op-kind item) attr-name name))
               ((member item '(#\" #\'))
-               `(:attr ,attr-name ,(%quoted-value in attr-name name)))
+               `(:attr ,attr-name ,(%url-attribute-value attr-name name (%quoted-value in attr-name name))))
               ((char= item #\>)
                (%fail (%position in) "Missing value of ~A in <~A>" attr-name name))
               (t `(:attr ,attr-name ,(%unquoted-value in attr-name name)))))))))
+
+(defun %attribute-part (op)
+  "OP inside a quoted attribute value as a (:value EXPR :as :attr) part, or
+NIL. {{ m() }} (Jinja's (:call NAME ARGS), no caller) is the macro's output
+as a value, (:call-expr NAME ARGS) (0.2.0, #3)."
+  (multiple-value-bind (core at) (%split-at op)
+    (case (car core)
+      (:value (%with-at `(:value ,(%unwrap-value (second core)) :as :attr) at))
+      (:call (destructuring-bind (name args &rest options) (rest core)
+               (unless options
+                 (%with-at `(:value (:call-expr ,(%lower-expr name) ,(%lower-expr args)) :as :attr)
+                           at)))))))
 
 (defun %quoted-value (in attr-name name)
   "A quoted value: a string, or a list of :text / :value parts."
@@ -396,14 +408,13 @@ branch between attributes (ends with its input). (values ATTRS SELF-CLOSING-P)."
             ((null item)
              (%fail start "Unterminated value of ~A in <~A>" attr-name name))
             ((%op-p item)
-             (if (eq (%op-head item) :value)
-                 (multiple-value-bind (core at) (%split-at item)
-                   (flush)
-                   (push (%with-at `(:value ,(%unwrap-value (second core)) :as :attr) at)
-                         parts)
-                   (%next in))
-                 (%fail (%position in) "~A inside the value of ~A in <~A>"
-                        (%op-kind item) attr-name name)))
+             (let ((value (%attribute-part item)))
+               (if value
+                   (progn (flush)
+                     (push value parts)
+                     (%next in))
+                   (%fail (%position in) "~A inside the value of ~A in <~A>"
+                          (%op-kind item) attr-name name))))
             ((char= item quote-char)
              (%next in)
              (flush)
@@ -416,6 +427,41 @@ branch between attributes (ends with its input). (values ATTRS SELF-CLOSING-P)."
              (write-string (%character-reference in) text))
             (t (setf text-p t)
                (write-char (%next in) text))))))))
+
+;;; URL attributes (0.2.0, #5; url.lisp): a quoted value whose scheme a value
+;;; part may decide goes through the html_url filter. A literal prefix that
+;;; already holds a colon (the template's own scheme) or a character no
+;;; scheme has ("/u/{{ id }}", "#{{ a }}", "?q={{ q }}") settles it, as in
+;;; Go html/template. srcset and URL lists: any value part.
+
+(defun %scheme-settled-p (parts)
+  "Does the literal text before the first value part of PARTS settle the
+URL's scheme?"
+  (let ((first (first parts)))
+    (and (eq (car first) :text)
+         (let* ((text (remove-if (lambda (c) (member c '(#\Tab #\Newline #\Return)))
+                                 (string-left-trim
+                                  (loop for i from 0 to 32 collect (code-char i))
+                                  (second first)))))
+           (and (plusp (length text))
+                (or (not (%ascii-alpha-p (char text 0)))
+                    (find-if-not #'%scheme-char-p text)))))))
+
+(defun %url-attribute-value (attr-name element value)
+  "VALUE (a quoted value) of ATTR-NAME in ELEMENT, as an html_url filter call
+when a value part may decide a URL's scheme."
+  (let ((kind (url-attribute-kind attr-name)))
+    (if (or (null kind)
+            (not (consp value))
+            (notany (lambda (part) (eq (car part) :value)) value)
+            (and (eq kind :url) (%scheme-settled-p value)))
+        value
+        (let ((at (some (lambda (part) (nth-value 1 (%split-at part))) value)))
+          (%with-at `(:filter "html_url"
+                              (:list ,@(mapcar (lambda (part) (second (%split-at part))) value))
+                              ,(map 'string (lambda (part) (if (eq (car part) :text) #\l #\d)) value)
+                              ,attr-name ,element)
+                    at)))))
 
 (defun %unquoted-value (in attr-name name)
   (with-output-to-string (s)
@@ -525,12 +571,26 @@ Any other expression unchanged (walked for captures)."
          (t (%lower-expr core)))
        at))))
 
+(defun %concat-operand (x)
+  "An operand of Jinja's ~ without its (:filter \"string\" X), lowered:
+html_concat makes the string itself."
+  (let ((core (%split-at-expr x)))
+    (if (and (consp core) (eq (car core) :filter) (equal (second core) "string")
+             (= (length core) 3))
+        (%lower-expr (third core))
+        (%lower-expr x))))
+
 (defun %lower-expr (x)
   "X with the bodies of (:capture …) and (:call-expr … :caller …) lowered.
 Strings and other atoms are left alone; (:lisp …) is not entered."
   (cond
     ((atom x) x)
     ((eq (car x) :lisp) x)
+    ((and (eq (car x) :op) (equal (second x) "~"))
+     (multiple-value-bind (core at) (%split-at x)
+       (%with-at `(:filter "html_concat" ,(%concat-operand (third core))
+                           ,(%concat-operand (fourth core)))
+                 at)))
     ((eq (car x) :capture)
      (multiple-value-bind (core at) (%split-at x)
        (%with-at `(:capture ,@(lower-ops (rest core) t)) at)))
