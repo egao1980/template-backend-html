@@ -22,7 +22,7 @@
 (defmethod tp:begin-element ((e html-node-emitter) tag attrs)
   (let ((element (html:make-html-element
                   tag
-                  :attributes (loop for (name . value) in attrs
+                  :attributes (loop for (name . value) in (%first-attributes attrs #'html:canonical-attribute-name)
                                     collect (cons (html:canonical-attribute-name name)
                                                   (if (stringp value)
                                                       value

@@ -28,7 +28,32 @@ HTML for [template-protocol](https://github.com/egao1980/template-protocol) (mil
 
 The markup emitter also takes plain Jinja or Mustache IR: literal text as is, values escaped. The nodes emitter needs structural IR (`template-unsupported-emitter` otherwise, with `use-value`).
 
+**URL attributes (0.2.0).** As in Go html/template, a value that can decide the scheme of a URL attribute (`href`, `src`, `action`, `formaction`, `poster`, `cite`, `xlink:href`, `data-src`, any name with `src` / `uri` / `url`; each URL of `srcset` and `ping`) is checked. Allowed: a relative URL and the schemes the URL policy permits (default `http`, `https`, `mailto`), read as a browser reads them (character references decoded, leading controls and spaces stripped, tab / newline removed, any case). Anything else is written as `#unsafe-url`. The template's own literal URLs are not checked, nor values after literal text that settles the scheme (`/u/{{ id }}`).
+
+- Trusted: an html-protocol `safe-url` value (data, or `{{ u|safe_url }}`). `safe-html` is not trusted here: captures and macro output are `safe-html` too.
+- The policy is a policy-protocol policy (action `"url"`, resource the scheme, context `(attribute NAME)` and `(element NAME)`; only `:permit` allows). `(make-url-policy :schemes '("https" "tel"))`; per environment `(make-jinja-html-environment :url-policy p)`, otherwise `*url-policy*` at render time.
+- A refused URL signals `unsafe-url` (`signal`, not an error) with a `use-value` restart; `url-decision` returns the policy decision (`policy-proof-text` says why).
+- Lisp IR: `(:filter "html_url" (:list PART...) KINDS ATTRIBUTE ELEMENT)` (see `src/url.lisp`), or call `check-url` / `check-url-attribute` on values.
+
+```lisp
+(template-protocol:render-template
+ (template-protocol:compile-template "<a href=\"{{ u }}\">x</a>"
+                                     :env (template-backend-html:make-jinja-html-environment))
+ (let ((d (make-hash-table :test 'equal))) (setf (gethash "u" d) " JaVaScRiPt:alert(1)") d))
+;; => "<a href=\"#unsafe-url\">x</a>"
+```
+
 Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/template.md), section "template-backend-html (T2)". Tests: `cl-repo test` (the sealed T2 contract, compiled and interpreted).
+
+## Changes
+
+### 0.2.0
+
+- URL attributes: scheme check through a policy-protocol policy, `safe-url` trust, `unsafe-url` condition (#5). Needs html-protocol 0.3.0.
+- Duplicate attributes: the first wins in the markup and nodes emitters (HTML parsers keep the first) (#6).
+- `title="{{ m() }}"`: a macro call inside an attribute value is the macro's output, escaped once as attribute text (#3).
+- `~` with `safe-html` follows Jinja's `Markup`: the other side is escaped, the result stays `safe-html` (`html-concat`, filter `html_concat`) (#4). `+` with `safe-html` is not handled yet (needs an operator hook in template-protocol).
+- template-protocol 0.7.0, template-backend-jinja 0.5.0.
 
 ## License
 

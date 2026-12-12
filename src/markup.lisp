@@ -35,6 +35,9 @@
 (defmethod tp:template-string ((value html:safe-html))
   (html:safe-html-string value))
 
+(defmethod tp:template-string ((value html:safe-url))
+  (html:safe-url-string value))
+
 (defun %value-string (value)
   "VALUE's output string: a safe-html value's own string, else the string
 the text emitter writes (the rendering template's syntax decides)."
@@ -60,11 +63,21 @@ the text emitter writes (the rendering template's syntax decides)."
     (declare (ignore stream))
     (setf (%pending e) t)))
 
+(defun %first-attributes (attrs key)
+  "ATTRS (an alist) without any attribute whose name, as KEY gives it, an
+earlier one has: the first wins, as HTML parsers keep it (0.2.0, #6)."
+  (let ((seen '()))
+    (loop for attr in attrs
+          for name = (funcall key (car attr))
+          unless (member name seen :test #'string=)
+            collect attr
+            and do (push name seen))))
+
 (defmethod tp:begin-element ((e markup-emitter) tag attrs)
   (let ((out (tp:text-emitter-stream e)))
     (write-char #\< out)
     (write-string (%element-name e tag) out)
-    (loop for (name . value) in attrs
+    (loop for (name . value) in (%first-attributes attrs (lambda (name) (%attribute-name e name)))
           do (write-char #\Space out)
              (write-string (%attribute-name e name) out)
              (write-string "=\"" out)
