@@ -475,47 +475,26 @@ when a value part may decide a URL's scheme."
               ((char= item #\&) (write-string (%character-reference in) s))
               (t (write-char (%next in) s)))))))
 
-(defparameter *named-references*
-  `(("amp" . "&") ("lt" . "<") ("gt" . ">") ("quot" . "\"") ("apos" . "'")
-    ("nbsp" . ,(string (code-char 160))))
-  "The named character references decoded in literal attribute text.")
-
 (defun %character-reference (in)
   "At \"&\" in literal attribute text: the decoded reference (consumed), or
-\"&\" alone when no reference follows (?a=1&b=2)."
-  (let ((start (%position in)))
-    (flet ((run (offset predicate)
-             (loop for k from offset
-                   for c = (%peek-char in k)
-                   while (and c (funcall predicate c))
-                   finally (return k))))
-      (cond
-        ((eql (%peek-char in 1) #\#)
-         (let* ((hex-p (member (%peek-char in 2) '(#\x #\X)))
-                (from (if hex-p 3 2))
-                (to (run from (lambda (c) (digit-char-p c (if hex-p 16 10))))))
-           (unless (and (> to from) (eql (%peek-char in to) #\;))
-             (%fail start "Malformed character reference in an attribute value"))
-           (let ((code (parse-integer (coerce (loop for k from from below to
-                                                    collect (%peek-char in k))
-                                              'string)
-                                      :radix (if hex-p 16 10))))
-             (unless (and (< 0 code #x110000) (not (<= #xD800 code #xDFFF)))
-               (%fail start "Character reference &#~:[~D~;x~X~]; out of range" hex-p code))
-             (loop repeat (1+ to) do (%next in))
-             (string (code-char code)))))
-        (t
-         (let ((to (run 1 #'alphanumericp)))
-           (if (and (> to 1) (eql (%peek-char in to) #\;))
-               (let* ((reference (coerce (loop for k from 1 below to collect (%peek-char in k))
-                                         'string))
-                      (entry (assoc reference *named-references* :test #'string=)))
-                 (unless entry
-                   (%fail start "Unknown character reference &~A; in an attribute value"
-                          reference))
-                 (loop repeat (1+ to) do (%next in))
-                 (cdr entry))
-               (progn (%next in) "&"))))))))
+\"&\" alone when no reference follows (?a=1&b=2). html-protocol decodes it
+by the WHATWG attribute-value rules; a parse error there is a syntax error."
+  (let* ((start (%position in))
+         (text (coerce (loop for k from 0
+                             for c = (%peek-char in k)
+                             while c
+                             collect c
+                             until (and (plusp k)
+                                        (not (or (alphanumericp c) (char= c #\#)))))
+                       'string)))
+    (multiple-value-bind (decoded next)
+        (handler-bind ((html:html-parse-issue
+                         (lambda (c)
+                           (%fail start "Character reference in an attribute value: ~(~A~)"
+                                  (html:html-parse-issue-code c)))))
+          (html:character-reference-at text 0 :attribute t))
+      (loop repeat (or next 1) do (%next in))
+      (or decoded "&"))))
 
 ;;; ---- ops and expressions ----
 

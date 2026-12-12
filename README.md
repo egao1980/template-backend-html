@@ -47,6 +47,11 @@ Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl
 
 ## Changes
 
+### 0.2.1
+
+- Character references (literal attribute text, URL scheme reading) decode through html-protocol 0.4.0 `decode-character-references` / `character-reference-at`: the full WHATWG table, attribute-value rules. The private decoders are gone (html-protocol#15).
+- A reference that is a WHATWG parse error in literal attribute text (`&bogus;`, `&#0;`, `&amp x`) is a `template-syntax-error`. `&copy;` and the rest of the table now decode.
+
 ### 0.2.0
 
 - URL attributes: scheme check through a policy-protocol policy, `safe-url` trust, `unsafe-url` condition (#5). Needs html-protocol 0.3.0.
