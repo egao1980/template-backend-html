@@ -35,12 +35,16 @@ soft_str keeps Markup (0.3.0, #4): Markup ~ str stays markup."
         (t (j:jinja-string value))))
 
 (defun make-jinja-html-environment (&rest args &key filters (url-policy nil url-policy-p)
+                                                 i18n catalog
                                     &allow-other-keys)
   "MAKE-JINJA-ENVIRONMENT with :syntax :jinja-html, :emitter :html-markup and
 the HTML filters (safe, escape, e, tojson, safe_url; 0.3.0: string keeps
 safe-html). ARGS override these. URL-POLICY (0.2.0): the policy-protocol
 policy for URL attribute schemes in this environment (url.lisp; default
-*URL-POLICY* at render time)."
+*URL-POLICY* at render time). I18N / CATALOG (0.4.0, #11): passed on (Jinja's
+i18n); the default syntax is then a JINJA-HTML-SYNTAX with :I18N T. The i18n
+globals build their value in the emitter's capture, so under :html-markup
+it is safe-html (Markup(rv) % variables)."
   (let ((args (loop for (key value) on args by #'cddr
                     unless (eq key :url-policy) append (list key value))))
     (apply #'j:make-jinja-environment
@@ -53,4 +57,7 @@ policy for URL attribute schemes in this environment (url.lisp; default
                             (and url-policy-p
                                  (list (list "html_url" (url-filter url-policy) :safe t)))
                             filters)
-           (append args (list :syntax :jinja-html :emitter :html-markup)))))
+           (append args (list :syntax (if (or i18n catalog)
+                                          (make-instance 'jinja-html-syntax :i18n t)
+                                          :jinja-html)
+                              :emitter :html-markup)))))

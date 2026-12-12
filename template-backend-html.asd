@@ -1,5 +1,5 @@
 (defsystem "template-backend-html"
-  :version "0.3.0"
+  :version "0.4.0"
   :description "HTML for template-protocol (T2): markup emitter (HTML / XML, escaping by position), html-protocol nodes emitter, and the HTML-aware Jinja mode :jinja-html"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -7,8 +7,8 @@
   ;; template-protocol: the IR, emitter protocol, registries, conditions.
   ;; template-backend-jinja: the Jinja parser under :jinja-html.
   :depends-on ((:version "html-protocol" "0.4.0")
-               (:version "template-protocol" "0.8.0")
-               (:version "template-backend-jinja" "0.7.0")
+               (:version "template-protocol" "0.10.0")
+               (:version "template-backend-jinja" "0.9.0")
                (:version "policy-protocol" "0.5.0")
                (:version "logic-protocol" "0.8.0")
                (:version "logic-backend-datalog" "0.8.0"))
@@ -25,7 +25,8 @@
 
 (defsystem "template-backend-html/tests"
   :description "Sealed T2 contract: markup and nodes emitters, :jinja-html lowering and its syntax errors, the brief's example through text, markup and nodes emitters"
-  :depends-on ("template-backend-html" (:version "rove" "0.11.1"))
+  :depends-on ("template-backend-html" (:version "rove" "0.11.1")
+               (:version "i18n-protocol" "0.2.0"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
@@ -38,8 +39,11 @@
                (:file "render-test")
                (:file "example-test")
                (:file "url-test")
+               (:file "i18n-test")
                (:module "fixtures" :components ((:static-file "jinja-markup.sexp")
-                                                (:static-file "gen-jinja-markup.py"))))
+                                                (:static-file "gen-jinja-markup.py")
+                                                (:static-file "jinja-i18n.sexp")
+                                                (:static-file "gen-jinja-i18n.py"))))
   :perform (test-op (o c)
                     (unless (symbol-call :rove :run c)
                       (error "tests failed for ~A" (component-name c)))))
