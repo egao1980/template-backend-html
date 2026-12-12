@@ -42,11 +42,13 @@
                     "<script>var x = {{ x }};</script>"      ; values in script content
                     "<style>p { color: {{ c }} }</style>"   ; values in style content
                     "<!-- {{ x }} -->"                      ; values in a comment
-                    "<a title=\"&copy;\"></a>"               ; a named reference not decoded
+                    "<a title=\"&bogus;\"></a>"              ; an unknown named reference
+                    "<a title=\"&#0;\"></a>"                 ; a null character reference
+                    "<a title=\"&amp x\"></a>"               ; a legacy name without its semicolon
                     "<p"                                    ; unterminated tag
                     "<p class=\"x></p>"                     ; unterminated attribute value
                     "{% macro m() %}<li>{% endmacro %}"     ; unbalanced macro body
-                    "{% set c %}<b>{% endset %}</b>"))     ; unbalanced capture
+                    "{% set c %}<b>{% endset %}</b>"))      ; unbalanced capture     ; unbalanced capture
     (ok (syntax-error-of source) source)))
 
 (deftest syntax-error-details

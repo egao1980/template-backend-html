@@ -52,7 +52,11 @@
       ((:element "a" ((:attr "title" ,(concatenate 'string "a & b <AB\"'>"
                                                      (string (code-char 160))))))))
      ("<a title=\"x&amp;{{ t }}\"></a>"
-      ((:element "a" ((:attr "title" ((:text "x&") (:value (:var "t") :as :attr))))))))))
+      ((:element "a" ((:attr "title" ((:text "x&") (:value (:var "t") :as :attr)))))))
+     ;; 0.2.1: html-protocol's decoder, the full WHATWG table; a legacy name
+     ;; before = stays (attribute rules)
+     ("<a title=\"&copy; &notin; ?a=1&copy=2 &#x1D538;\"></a>"
+      ((:element "a" ((:attr "title" "© ∉ ?a=1&copy=2 𝔸"))))))))
 
 (deftest lowering-names
   (check-table

@@ -1,12 +1,12 @@
 (defsystem "template-backend-html"
-  :version "0.2.0"
+  :version "0.2.1"
   :description "HTML for template-protocol (T2): markup emitter (HTML / XML, escaping by position), html-protocol nodes emitter, and the HTML-aware Jinja mode :jinja-html"
   :author "Nikolai Matiushev"
   :license "MIT"
   ;; html-protocol: escape-text / escape-attribute, safe-html, nodes.
   ;; template-protocol: the IR, emitter protocol, registries, conditions.
   ;; template-backend-jinja: the Jinja parser under :jinja-html.
-  :depends-on ((:version "html-protocol" "0.3.0")
+  :depends-on ((:version "html-protocol" "0.4.0")
                (:version "template-protocol" "0.7.0")
                (:version "template-backend-jinja" "0.5.0")
                (:version "policy-protocol" "0.5.0")

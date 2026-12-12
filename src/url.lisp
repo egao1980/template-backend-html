@@ -61,54 +61,13 @@ scheme the URL policy does not permit. Restart USE-VALUE: the value to write."))
 
 ;;; ---- reading a URL as a browser does ----
 
-(defparameter +url-named-references+
-  '(("colon" . #\:) ("Tab" . #\Tab) ("NewLine" . #\Newline) ("amp" . #\&)
-    ("lt" . #\<) ("gt" . #\>) ("quot" . #\") ("apos" . #\') ("nbsp" . #\No-break_space))
-  "Named references decoded before the scheme is read (others stay as is).")
-
-(defun %decode-references (string)
-  "STRING with numeric references (&#58; &#x3A;, ; optional) and the names in
-+URL-NAMED-REFERENCES+ decoded. Only to read the scheme."
-  (with-output-to-string (out)
-    (let ((i 0) (n (length string)))
-      (loop while (< i n)
-            do (let ((c (char string i)))
-                 (if (char/= c #\&)
-                     (progn (write-char c out) (incf i))
-                     (multiple-value-bind (decoded end) (%reference-at string (1+ i))
-                       (if decoded
-                           (progn (write-char decoded out) (setf i end))
-                           (progn (write-char c out) (incf i))))))))))
-
-(defun %reference-at (string start)
-  "The reference after \"&\" at START: (values CHARACTER END) or NIL."
-  (let ((n (length string)))
-    (if (and (< start n) (char= (char string start) #\#))
-        (let* ((hex-p (and (< (1+ start) n) (char-equal (char string (1+ start)) #\x)))
-               (from (+ start (if hex-p 2 1)))
-               (to (or (position-if-not (lambda (ch) (digit-char-p ch (if hex-p 16 10)))
-                                        string :start from)
-                       n)))
-          (when (> to from)
-            (let ((code (parse-integer string :start from :end to :radix (if hex-p 16 10))))
-              (values (if (< 0 code char-code-limit) (code-char code) (code-char #xFFFD))
-                      (if (and (< to n) (char= (char string to) #\;)) (1+ to) to)))))
-        (let ((entry (find-if (lambda (e)
-                                (let ((name (car e)))
-                                  (and (<= (+ start (length name) 1) n)
-                                       (string= name string :start2 start
-                                                            :end2 (+ start (length name)))
-                                       (char= (char string (+ start (length name))) #\;))))
-                              +url-named-references+)))
-          (when entry
-            (values (cdr entry) (+ start (length (car entry)) 1)))))))
-
 (defun %c0-or-space-p (c) (<= (char-code c) 32))
 
 (defun %url-text (string)
-  "STRING as a browser reads a URL: references decoded, leading and trailing
-C0 controls and spaces stripped, tab / LF / CR removed."
-  (let* ((s (%decode-references string))
+  "STRING as a browser reads a URL: character references decoded
+(html-protocol, attribute rules), leading and trailing C0 controls and
+spaces stripped, tab / LF / CR removed."
+  (let* ((s (html:decode-character-references string :attribute t))
          (start (or (position-if-not #'%c0-or-space-p s) (length s)))
          (end (1+ (or (position-if-not #'%c0-or-space-p s :from-end t) (1- start)))))
     (remove-if (lambda (c) (member c '(#\Tab #\Newline #\Return))) (subseq s start (max start end)))))
