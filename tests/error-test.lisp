@@ -1,0 +1,65 @@
+(in-package #:template-backend-html/tests)
+
+;;; :jinja-html syntax errors: TEMPLATE-SYNTAX-ERROR at parse (compile) time.
+;;; One rule from the brief: an element opened inside a control block closes
+;;; inside the same block; the error names the open tag and its line.
+
+(defparameter *unbalanced-in-if*
+  (format nil "<div>~%{% if x %}~%  <p>~%{% endif %}~%</p>~%</div>"))
+
+(deftest unbalanced-element-in-control-block
+  (let ((c (syntax-error-of *unbalanced-in-if*)))
+    (ok c "template-syntax-error")
+    (ok (and c (eql 3 (tp:template-error-line c))) "the line of the open <p>")
+    (ok (and c (eql 3 (tp:template-error-column c))) "the column of its <")
+    (ok (and c (search "<p>" (princ-to-string c))) "the message names the tag")))
+
+(deftest unbalanced-element-in-loop
+  (let ((c (syntax-error-of (format nil "<ul>~%{% for x in xs %}~%<li>{{ x }}~%{% endfor %}</ul>"))))
+    (ok c)
+    (ok (and c (eql 3 (tp:template-error-line c))))
+    (ok (and c (search "<li>" (princ-to-string c))))))
+
+(deftest unclosed-and-mismatched
+  (let ((c (syntax-error-of (format nil "<div>~%<p>~%</div>"))))
+    (ok c "</div> while <p> is open")
+    (ok (and c (eql 2 (tp:template-error-line c))))
+    (ok (and c (search "<p>" (princ-to-string c)))))
+  (let ((c (syntax-error-of (format nil "~%~%<section>text"))))
+    (ok c "unclosed at the end")
+    (ok (and c (eql 3 (tp:template-error-line c))))
+    (ok (and c (search "<section>" (princ-to-string c))))))
+
+(deftest syntax-errors
+  (dolist (source '("<p>{% if x %}</p>{% endif %}"           ; closes an element opened outside
+                    "</p>"                                  ; no open element
+                    "<br></br>"                             ; end tag of a void element
+                    "<ul><li>a<li>b</ul>"                   ; optional end tags are not inferred
+                    "<p {{ x }}>t</p>"                      ; a value outside an attribute value
+                    "<a href={{ x }}></a>"                  ; a value in an unquoted attribute
+                    "<a class=\"{% if x %}on{% endif %}\"></a>" ; a block tag inside an attribute value
+                    "<a {% for k in ks %}data-k{% endfor %}></a>" ; only if blocks hold attributes
+                    "<script>var x = {{ x }};</script>"      ; values in script content
+                    "<style>p { color: {{ c }} }</style>"   ; values in style content
+                    "<!-- {{ x }} -->"                      ; values in a comment
+                    "<a title=\"&copy;\"></a>"               ; a named reference not decoded
+                    "<p"                                    ; unterminated tag
+                    "<p class=\"x></p>"                     ; unterminated attribute value
+                    "{% macro m() %}<li>{% endmacro %}"     ; unbalanced macro body
+                    "{% set c %}<b>{% endset %}</b>"))     ; unbalanced capture
+    (ok (syntax-error-of source) source)))
+
+(deftest syntax-error-details
+  (let ((c (handler-case (progn (tp:parse-template (tp:find-syntax :jinja-html) "<p>" :name "page.html") nil)
+             (tp:template-syntax-error (c) c))))
+    (ok c)
+    (ok (and c (equal "page.html" (tp:template-error-name c))))
+    (ok (and c (eql 1 (tp:template-error-line c))))
+    (ok (and c (eql 1 (tp:template-error-column c)))))
+  ;; Jinja's own errors stay Jinja's
+  (ok (syntax-error-of "<p>{% if x %}</p>")))
+
+(deftest syntax-error-at-compile-time
+  (ok (signals (tp:compile-template *unbalanced-in-if* :env (env)) 'tp:template-syntax-error))
+  (ok (signals (tp:compile-template *unbalanced-in-if* :env (env) :emitter :html-nodes)
+               'tp:template-syntax-error)))

@@ -1,0 +1,34 @@
+(defsystem "template-backend-html"
+  :version "0.1.0"
+  :description "HTML for template-protocol (T2): markup emitter (HTML / XML, escaping by position), html-protocol nodes emitter, and the HTML-aware Jinja mode :jinja-html"
+  :author "Nikolai Matiushev"
+  :license "MIT"
+  ;; html-protocol: escape-text / escape-attribute, safe-html, nodes.
+  ;; template-protocol: the IR, emitter protocol, registries, conditions.
+  ;; template-backend-jinja: the Jinja parser under :jinja-html.
+  :depends-on ((:version "html-protocol" "0.2.0")
+               (:version "template-protocol" "0.5.0")
+               (:version "template-backend-jinja" "0.4.0"))
+  :pathname "src"
+  :serial t
+  :components ((:file "package")
+               (:file "stub"))
+  :in-order-to ((test-op (test-op "template-backend-html/tests"))))
+
+(defsystem "template-backend-html/tests"
+  :description "Sealed T2 contract: markup and nodes emitters, :jinja-html lowering and its syntax errors, the brief's example through text, markup and nodes emitters"
+  :depends-on ("template-backend-html" (:version "rove" "0.11.1"))
+  :pathname "tests"
+  :serial t
+  :components ((:file "package")
+               (:file "support")
+               (:file "registration-test")
+               (:file "markup-test")
+               (:file "nodes-test")
+               (:file "lowering-test")
+               (:file "error-test")
+               (:file "render-test")
+               (:file "example-test"))
+  :perform (test-op (o c)
+                    (unless (symbol-call :rove :run c)
+                      (error "tests failed for ~A" (component-name c)))))
