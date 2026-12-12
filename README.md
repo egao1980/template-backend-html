@@ -53,7 +53,23 @@ Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl
 ;; => "<b>&lt;i&gt;"
 ```
 
+**i18n (0.4.0).** `make-jinja-html-environment :i18n t` (or `:catalog C`) gives Jinja's `jinja2.ext.i18n` under `:jinja-html`: `{% trans %}`, `_()`, `gettext`, `ngettext`, `pgettext`, `npgettext`. Newstyle under autoescape, as Jinja's `Markup(rv) % variables`: translation text as written, variables escaped, the result `safe-html`. Checked against Jinja 3.1.6 with autoescape (`tests/fixtures/jinja-i18n.sexp`, 76 of 76 renders agree).
+
+```lisp
+(tp:render-template
+ (tp:compile-template "<p>{{ _('Hi <b>%(n)s</b>', n=x) }}</p>"
+                      :env (make-jinja-html-environment
+                            :catalog (i18n-protocol:make-memory-catalog
+                                      :messages '(("Hi <b>%(n)s</b>" "Hallo <b>%(n)s</b>")))))
+ (tp:template-dict '("x" "<i>")))
+;; => "<p>Hallo <b>&lt;i&gt;</b></p>"
+```
+
 ## Changes
+
+### 0.4.0
+
+- `:i18n` / `:catalog` on `make-jinja-html-environment`: a `jinja-html-syntax` with `:i18n t`; i18n output keeps the newstyle escaping (#11). Needs template-protocol 0.10.0, template-backend-jinja 0.9.0.
 
 ### 0.3.0
 
