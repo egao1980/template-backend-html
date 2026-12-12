@@ -14,11 +14,16 @@
 ;;;
 ;;; Template text is never READ or interned: names stay strings.
 ;;; Errors: TEMPLATE-SYNTAX-ERROR with the template's name, line and column.
-;;; Known limit: text the Jinja parser merged across a comment, a raw block
-;;; or whitespace control keeps the position of its first character, so
-;;; positions after the merge point inside that text drift.
+;;; Text the Jinja parser merged across a comment, a raw block or whitespace
+;;; control takes its positions from the parse's text map (0.3.0, #2).
+;;; URL attributes and ~ are left to the emitters and template-protocol's
+;;; operators (0.3.0, #9, #4): no html_url or html_concat here.
 
 (defvar *template-name* nil "PARSE-TEMPLATE's :name, for errors.")
+
+(defvar *text-map* nil
+  "0.3.0 (#2): the Jinja parse's text map (second value of its
+PARSE-TEMPLATE): where each character of a merged (:text …) op comes from.")
 
 (defvar *open-elements* '()
   "The elements open around the op list being read, innermost first, each
@@ -54,7 +59,10 @@
   (index 0 :type fixnum))
 
 (defun %input (ops)
-  "The item input of the op list OPS."
+  "The item input of the op list OPS. A (:text …) op's characters take their
+positions from its source segments (J:TEXT-SEGMENTS, 0.3.0): text Jinja
+merged across a comment, a raw block or whitespace control restarts the
+line and column at each segment."
   (let ((items (make-array 16 :adjustable t :fill-pointer 0))
         (positions (make-array 16 :adjustable t :fill-pointer 0))
         (last '(1 . 1)))
@@ -63,9 +71,14 @@
         (let ((position (or (%at-position at) last)))
           (cond ((eq (car op) :at))
                 ((eq (car core) :text)
-                 (let ((line (car position)) (column (cdr position)))
+                 (let ((segments (j:text-segments *text-map* op))
+                       (line (car position)) (column (cdr position)))
                    (loop for ch across (second core)
-                         do (vector-push-extend ch items)
+                         for offset from 0
+                         do (when (and segments (= offset (first (first segments))))
+                              (destructuring-bind (line* column*) (rest (pop segments))
+                                (setf line line* column column*)))
+                            (vector-push-extend ch items)
                             (vector-push-extend (setf last (cons line column)) positions)
                             (if (char= ch #\Newline)
                                 (setf line (1+ line) column 1)
@@ -149,9 +162,11 @@
 
 ;;; ---- entry ----
 
-(defun lower-template (ir name)
-  "The structural IR of the Jinja IR IR; NAME for errors."
+(defun lower-template (ir name &optional text-map)
+  "The structural IR of the Jinja IR IR; NAME for errors. TEXT-MAP (0.3.0):
+the Jinja parse's text map, for the positions of merged text."
   (let ((*template-name* name)
+        (*text-map* text-map)
         (*open-elements* '()))
     (destructuring-bind (head header &rest body) ir
       (let ((header (copy-list header)))
@@ -374,7 +389,7 @@ branch between attributes (ends with its input). (values ATTRS SELF-CLOSING-P)."
                (%fail (%position in) "~A in the unquoted value of ~A in <~A>"
                       (%op-kind item) attr-name name))
               ((member item '(#\" #\'))
-               `(:attr ,attr-name ,(%url-attribute-value attr-name name (%quoted-value in attr-name name))))
+               `(:attr ,attr-name ,(%quoted-value in attr-name name)))
               ((char= item #\>)
                (%fail (%position in) "Missing value of ~A in <~A>" attr-name name))
               (t `(:attr ,attr-name ,(%unquoted-value in attr-name name)))))))))
@@ -427,41 +442,6 @@ as a value, (:call-expr NAME ARGS) (0.2.0, #3)."
              (write-string (%character-reference in) text))
             (t (setf text-p t)
                (write-char (%next in) text))))))))
-
-;;; URL attributes (0.2.0, #5; url.lisp): a quoted value whose scheme a value
-;;; part may decide goes through the html_url filter. A literal prefix that
-;;; already holds a colon (the template's own scheme) or a character no
-;;; scheme has ("/u/{{ id }}", "#{{ a }}", "?q={{ q }}") settles it, as in
-;;; Go html/template. srcset and URL lists: any value part.
-
-(defun %scheme-settled-p (parts)
-  "Does the literal text before the first value part of PARTS settle the
-URL's scheme?"
-  (let ((first (first parts)))
-    (and (eq (car first) :text)
-         (let* ((text (remove-if (lambda (c) (member c '(#\Tab #\Newline #\Return)))
-                                 (string-left-trim
-                                  (loop for i from 0 to 32 collect (code-char i))
-                                  (second first)))))
-           (and (plusp (length text))
-                (or (not (%ascii-alpha-p (char text 0)))
-                    (find-if-not #'%scheme-char-p text)))))))
-
-(defun %url-attribute-value (attr-name element value)
-  "VALUE (a quoted value) of ATTR-NAME in ELEMENT, as an html_url filter call
-when a value part may decide a URL's scheme."
-  (let ((kind (url-attribute-kind attr-name)))
-    (if (or (null kind)
-            (not (consp value))
-            (notany (lambda (part) (eq (car part) :value)) value)
-            (and (eq kind :url) (%scheme-settled-p value)))
-        value
-        (let ((at (some (lambda (part) (nth-value 1 (%split-at part))) value)))
-          (%with-at `(:filter "html_url"
-                              (:list ,@(mapcar (lambda (part) (second (%split-at part))) value))
-                              ,(map 'string (lambda (part) (if (eq (car part) :text) #\l #\d)) value)
-                              ,attr-name ,element)
-                    at)))))
 
 (defun %unquoted-value (in attr-name name)
   (with-output-to-string (s)
@@ -550,26 +530,12 @@ Any other expression unchanged (walked for captures)."
          (t (%lower-expr core)))
        at))))
 
-(defun %concat-operand (x)
-  "An operand of Jinja's ~ without its (:filter \"string\" X), lowered:
-html_concat makes the string itself."
-  (let ((core (%split-at-expr x)))
-    (if (and (consp core) (eq (car core) :filter) (equal (second core) "string")
-             (= (length core) 3))
-        (%lower-expr (third core))
-        (%lower-expr x))))
-
 (defun %lower-expr (x)
   "X with the bodies of (:capture …) and (:call-expr … :caller …) lowered.
 Strings and other atoms are left alone; (:lisp …) is not entered."
   (cond
     ((atom x) x)
     ((eq (car x) :lisp) x)
-    ((and (eq (car x) :op) (equal (second x) "~"))
-     (multiple-value-bind (core at) (%split-at x)
-       (%with-at `(:filter "html_concat" ,(%concat-operand (third core))
-                           ,(%concat-operand (fourth core)))
-                 at)))
     ((eq (car x) :capture)
      (multiple-value-bind (core at) (%split-at x)
        (%with-at `(:capture ,@(lower-ops (rest core) t)) at)))

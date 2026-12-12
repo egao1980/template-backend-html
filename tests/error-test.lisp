@@ -65,3 +65,28 @@
   (ok (signals (tp:compile-template *unbalanced-in-if* :env (env)) 'tp:template-syntax-error))
   (ok (signals (tp:compile-template *unbalanced-in-if* :env (env) :emitter :html-nodes)
                'tp:template-syntax-error)))
+
+;;; #2 (0.3.0): Jinja merges literal text across comments, raw blocks and
+;;; whitespace control into one :text op; positions come from the source
+;;; segments (template-backend-jinja TEXT-SEGMENTS), not from the op's start.
+
+(defun error-position (source)
+  (let ((c (syntax-error-of source)))
+    (and c (list (tp:template-error-line c) (tp:template-error-column c)))))
+
+(deftest positions-after-merged-text
+  ;; a comment: "<div>" and "\n<p>…" become one :text
+  (ok (equal '(3 1) (error-position (format nil "<div>{# one~%two #}~%<p>~%</div>")))
+      "after a comment")
+  ;; whitespace control trims the text around the comment
+  (ok (equal '(5 3) (error-position (format nil "<div>~%~%   {#- c -#}~%~%  <p>~%</div>")))
+      "after whitespace control")
+  ;; a raw block: its content joins the text around it
+  (ok (equal '(1 28) (error-position "<div>{% raw %}x{% endraw %}<p></div>"))
+      "after a raw block")
+  (ok (equal '(1 15) (error-position "<div>{% raw %}<p>{% endraw %}</div>"))
+      "inside a raw block")
+  ;; element positions too
+  (let* ((div (third (ir (format nil "<div>{# c #}~%  <p></p></div>"))))
+         (p (find :element (cdddr div) :key (lambda (x) (and (consp x) (car x))))))
+    (ok (equal '(:at 2 3) (and p (car (last p)))) "the <p> after a comment")))

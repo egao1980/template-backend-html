@@ -27,12 +27,20 @@
       value
       (html:safe-url (%value-string value))))
 
+(defun %filter-string (value)
+  "Jinja's string (Python str()), but safe-html kept as is, as Jinja's
+soft_str keeps Markup (0.3.0, #4): Markup ~ str stays markup."
+  (cond ((html:safe-html-p value) value)
+        ((html:safe-url-p value) (html:safe-url-string value))
+        (t (j:jinja-string value))))
+
 (defun make-jinja-html-environment (&rest args &key filters (url-policy nil url-policy-p)
                                     &allow-other-keys)
   "MAKE-JINJA-ENVIRONMENT with :syntax :jinja-html, :emitter :html-markup and
-the HTML filters (safe, escape, e, tojson, safe_url). ARGS override these.
-URL-POLICY (0.2.0): the policy-protocol policy for URL attribute schemes in
-this environment (url.lisp; default *URL-POLICY* at render time)."
+the HTML filters (safe, escape, e, tojson, safe_url; 0.3.0: string keeps
+safe-html). ARGS override these. URL-POLICY (0.2.0): the policy-protocol
+policy for URL attribute schemes in this environment (url.lisp; default
+*URL-POLICY* at render time)."
   (let ((args (loop for (key value) on args by #'cddr
                     unless (eq key :url-policy) append (list key value))))
     (apply #'j:make-jinja-environment
@@ -40,7 +48,8 @@ this environment (url.lisp; default *URL-POLICY* at render time)."
                                   (list "escape" #'%filter-escape :safe t)
                                   (list "e" #'%filter-escape :safe t)
                                   (list "tojson" #'%filter-tojson :safe t)
-                                  (list "safe_url" #'%filter-safe-url :safe t))
+                                  (list "safe_url" #'%filter-safe-url :safe t)
+                                  (list "string" #'%filter-string :safe t))
                             (and url-policy-p
                                  (list (list "html_url" (url-filter url-policy) :safe t)))
                             filters)
