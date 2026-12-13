@@ -26,25 +26,35 @@
 (defmethod tp:template-value-string ((syntax jinja-html-syntax) (value html:safe-url))
   (html:safe-url-string value))
 
+(defmethod tp:template-value-string ((syntax jinja-html-syntax) (value html:safe-attribute))
+  (html:safe-attribute-string value))
+
 ;;; safe-html with + and ~ (0.3.0, #4): template-protocol 0.8.0's
 ;;; TEMPLATE-ADD / TEMPLATE-CONCAT, for any front end. As Jinja's Markup:
-;;; when either side is safe-html the other side's string is escaped and the
-;;; result is safe-html. + takes a string or safe-html on the other side only
-;;; (Markup + 1 is an error in Jinja too: the default method signals); ~
-;;; takes any value (its output string). Under :jinja-html the operands of ~
-;;; are Jinja's (:filter "string" X): MAKE-JINJA-HTML-ENVIRONMENT's "string"
-;;; keeps safe-html, as Jinja's soft_str keeps Markup.
+;;; when either side is safe the other side's string is escaped. 0.5.0
+;;; (#13): HTML:MARKUP-CONCAT, markupsafe's escape, contexts intersect
+;;; (safe-markup with strings stays safe-markup; a text-only side gives
+;;; text-only safe-html). + takes a string or safe value on the other side
+;;; only (Markup + 1 is an error in Jinja too: the default method signals);
+;;; ~ takes any value (its output string). Under :jinja-html the operands of
+;;; ~ are Jinja's (:filter "string" X): MAKE-JINJA-HTML-ENVIRONMENT's
+;;; "string" keeps safe values, as Jinja's soft_str keeps Markup.
 
-(defun %markup-part (value)
-  (if (html:safe-html-p value)
-      (html:safe-html-string value)
-      (html:escape-text (%value-string value))))
+(defun %markup-operand (value)
+  "VALUE as an HTML:MARKUP-CONCAT part: a string or a value safe for :text or
+:attribute as is, anything else its output string (Python str())."
+  (if (or (stringp value)
+          (html:safe-in-context-p value :text)
+          (html:safe-in-context-p value :attribute))
+      value
+      (%value-string value)))
 
 (defun %markup-join (a b)
-  "A and B joined as markup (the side that is not safe-html escaped)."
-  (let ((sa (%markup-part a)) (sb (%markup-part b)))
-    (tp:check-template-limit :value-size (+ (length sa) (length sb)))
-    (html:safe-html (concatenate 'string sa sb))))
+  "A and B joined by HTML:MARKUP-CONCAT (0.5.0, #13): a string side escaped by
+markupsafe rules, the result safe where both sides are."
+  (let ((result (html:markup-concat (%markup-operand a) (%markup-operand b))))
+    (tp:check-template-limit :value-size (length (html:safe-value-string result)))
+    result))
 
 (defmethod tp:template-concat ((a html:safe-html) b)
   (%markup-join a b))
@@ -52,8 +62,14 @@
 (defmethod tp:template-concat (a (b html:safe-html))
   (%markup-join a b))
 
+(defmethod tp:template-concat ((a html:safe-attribute) b)
+  (%markup-join a b))
+
+(defmethod tp:template-concat (a (b html:safe-attribute))
+  (%markup-join a b))
+
 (defmethod tp:template-add ((a html:safe-html) b)
-  (if (or (stringp b) (html:safe-html-p b))
+  (if (or (stringp b) (%safe-value-p b))
       (%markup-join a b)
       (call-next-method)))
 
@@ -64,9 +80,9 @@
 
 (defun html-concat (a b)
   "Jinja's A ~ B with Markup semantics: TP:TEMPLATE-CONCAT with Python str()
-for values that are not safe-html (0.2.0; the html_concat filter, kept for
-IR that names it)."
-  (if (or (html:safe-html-p a) (html:safe-html-p b))
+for values that are not safe (0.2.0; the html_concat filter, kept for IR that
+names it). 0.5.0: HTML:MARKUP-CONCAT."
+  (if (or (%safe-value-p a) (%safe-value-p b))
       (%markup-join a b)
       (tp:template-concat (j:jinja-string a) (j:jinja-string b))))
 

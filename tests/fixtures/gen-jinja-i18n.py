@@ -15,6 +15,7 @@ CATALOG = {
     "A & B": "A & B",
     "%(num)d <i>apple</i>": ("%(num)d <i>Apfel</i>", "%(num)d <i>Äpfel</i>"),
     ("menu", "Open & close"): "Öffnen & schließen",
+    "Say %(w)s": 'Sag "%(w)s"',
 }
 
 

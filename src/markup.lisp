@@ -3,10 +3,12 @@
 ;;; Markup emitters (brief: "Markup emitters"). A MARKUP-EMITTER is a
 ;;; TEXT-EMITTER, so RENDER-TEMPLATE passes it :STREAM and EMITTER-RESULT is
 ;;; the text emitter's (own string, or NIL with :stream). It takes all four
-;;; events and escapes values by position:
-;;;   :text  safe-html as is, else ESCAPE-TEXT
-;;;   :attr  ESCAPE-ATTRIBUTE (a safe-html value's string too)
-;;;   :raw   safe-html as is, else ESCAPE-TEXT (fails closed)
+;;; events and escapes values by position. 0.5.0 (#13): a value is written
+;;; as is only when HTML:SAFE-IN-CONTEXT-P says so for its position:
+;;;   :text, :raw  context :text, else ESCAPE-TEXT (:raw fails closed)
+;;;   :attr        context :attribute, else ESCAPE-ATTRIBUTE
+;;;   attributes   context :attribute, else ESCAPE-ATTRIBUTE
+;;; A safe value's string is HTML:SAFE-VALUE-STRING.
 ;;; Literal template text (EMIT-TEXT) is markup source: written as is
 ;;; (TEXT-EMITTER's method).
 ;;; EMITTER-INLINE-CODE is NIL for every event: generated code calls the GFs,
@@ -31,23 +33,68 @@
   (declare (ignore event emitter-form arg-forms))
   nil)
 
-;;; safe-html in attribute expressions: its string (then escaped once).
+;;; Safe values in attribute expressions: their string (then escaped once).
 (defmethod tp:template-string ((value html:safe-html))
   (html:safe-html-string value))
 
 (defmethod tp:template-string ((value html:safe-url))
   (html:safe-url-string value))
 
+(defmethod tp:template-string ((value html:safe-attribute))
+  (html:safe-attribute-string value))
+
 ;;; URL attributes (0.3.0, #9; url.lisp): checked here, for any front end.
+;;; 0.5.0 (#13): then attribute-safe values kept (%DYNAMIC-ATTRIBUTE-VALUE).
 (defmethod tp:emitter-attribute-value ((e markup-emitter) tag name parts)
-  (or (%url-attribute-value tag name parts) (call-next-method)))
+  (or (%dynamic-attribute-value tag name parts) (call-next-method)))
+
+(defun %safe-value-p (value)
+  "True for a value SAFE-VALUE-STRING reads. Picks the string reader only;
+whether it is written as is is SAFE-IN-CONTEXT-P's answer."
+  (typep value '(or html:safe-html html:safe-attribute html:safe-url)))
 
 (defun %value-string (value)
-  "VALUE's output string: a safe-html value's own string, else the string
-the text emitter writes (the rendering template's syntax decides)."
-  (if (html:safe-html-p value)
-      (html:safe-html-string value)
+  "VALUE's output string: a safe value's own string (SAFE-VALUE-STRING), else
+the string the text emitter writes (the rendering template's syntax decides)."
+  (if (%safe-value-p value)
+      (html:safe-value-string value)
       (with-output-to-string (s) (tp:template-write-string value s))))
+
+(defun %attribute-string (value)
+  "The string of an (:attr NAME EXPR) value: a string as is, a safe value's
+own string, else TEMPLATE-STRING."
+  (cond ((stringp value) value)
+        ((%safe-value-p value) (html:safe-value-string value))
+        (t (tp:template-string value))))
+
+(defun %write-value (value context escaper stream)
+  "0.5.0 (#13): VALUE as is when safe for CONTEXT (HTML:SAFE-IN-CONTEXT-P, the
+only decision), else its string through ESCAPER."
+  (if (html:safe-in-context-p value context)
+      (write-string (html:safe-value-string value) stream)
+      (funcall escaper (%value-string value) stream)))
+
+(defun %dynamic-attribute-value (tag name parts)
+  "0.5.0 (#13): the value of a dynamic attribute, for the markup and nodes
+emitters alike. The URL check first, unchanged. One expression: the value
+itself when safe for :attribute. Parts with an attribute-safe value part: a
+SAFE-ATTRIBUTE of literal text escaped, attribute-safe parts as is, other
+parts' strings escaped. NIL: the default method's plain string."
+  (or (%url-attribute-value tag name parts)
+      (let ((first (first parts)))
+        (cond ((and (eq (car first) :expr) (null (rest parts)))
+               (and (html:safe-in-context-p (cdr first) :attribute) (cdr first)))
+              ((some (lambda (part)
+                       (and (eq (car part) :value) (html:safe-in-context-p (cdr part) :attribute)))
+                     parts)
+               (let ((string (with-output-to-string (s)
+                               (loop for (kind . x) in parts
+                                     do (if (eq kind :text)
+                                            (html:escape-attribute x s)
+                                            (%write-value x :attribute #'html:escape-attribute s))))))
+                 (tp:check-template-limit :value-size (length string))
+                 (html:safe-attribute string)))
+              (t nil)))))
 
 (defun %string-name (name)
   "NAME as given, a symbol downcased."
@@ -85,7 +132,9 @@ earlier one has: the first wins, as HTML parsers keep it (0.2.0, #6)."
           do (write-char #\Space out)
              (write-string (%attribute-name e name) out)
              (write-string "=\"" out)
-             (html:escape-attribute (if (stringp value) value (tp:template-string value)) out)
+             (if (html:safe-in-context-p value :attribute)
+                 (write-string (html:safe-value-string value) out)
+                 (html:escape-attribute (%attribute-string value) out))
              (write-char #\" out))
     (%finish-start-tag e out))
   nil)
@@ -99,15 +148,13 @@ earlier one has: the first wins, as HTML parsers keep it (0.2.0, #6)."
 (defmethod tp:emit-value ((e markup-emitter) value position)
   (let ((out (tp:text-emitter-stream e)))
     (ecase position
-      ((:text :raw)
-       (if (html:safe-html-p value)
-           (write-string (html:safe-html-string value) out)
-           (html:escape-text (%value-string value) out)))
-      (:attr (html:escape-attribute (%value-string value) out))))
+      ((:text :raw) (%write-value value :text #'html:escape-text out))
+      (:attr (%write-value value :attribute #'html:escape-attribute out))))
   nil)
 
 ;;; Captures: the inherited capture emitter (a fresh instance of the same
 ;;; class, own string); the value is safe-html, so it is not escaped again.
+;;; Text-only (0.5.0): escaped in an attribute value.
 (defmethod tp:emitter-capture-result ((e markup-emitter))
   (html:safe-html (or (tp:emitter-result e) "")))
 
