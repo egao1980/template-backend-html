@@ -21,16 +21,18 @@
 
 ;;; URL attributes (0.3.0, #9; url.lisp): checked here, for any front end.
 (defmethod tp:emitter-attribute-value ((e html-node-emitter) tag name parts)
-  (or (%url-attribute-value tag name parts) (call-next-method)))
+  (or (%dynamic-attribute-value tag name parts) (call-next-method)))
 
 (defmethod tp:begin-element ((e html-node-emitter) tag attrs)
+  ;; 0.5.0 (#13): a value safe for :attribute stays a safe value (serialize
+  ;; writes it as is); any other value becomes its string.
   (let ((element (html:make-html-element
                   tag
                   :attributes (loop for (name . value) in (%first-attributes attrs #'html:canonical-attribute-name)
                                     collect (cons (html:canonical-attribute-name name)
-                                                  (if (stringp value)
+                                                  (if (html:safe-in-context-p value :attribute)
                                                       value
-                                                      (tp:template-string value)))))))
+                                                      (%attribute-string value)))))))
     (%add-node e element)
     (push element (tp:builder-emitter-stack e)))
   nil)
@@ -51,8 +53,11 @@
   nil)
 
 (defmethod tp:emit-value ((e html-node-emitter) value position)
-  (%add-node e (if (and (html:safe-html-p value) (member position '(:text :raw)))
-                   value
+  ;; 0.5.0 (#13): verbatim when safe for the position's context.
+  (%add-node e (if (html:safe-in-context-p value (if (eq position :attr) :attribute :text))
+                   (if (html:safe-html-p value)
+                       value
+                       (html:safe-html (html:safe-value-string value)))
                    (make-instance 'html:html-text :data (%value-string value))))
   nil)
 

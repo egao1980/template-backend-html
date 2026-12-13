@@ -4,7 +4,7 @@ HTML for [template-protocol](https://github.com/egao1980/template-protocol) (mil
 
 | Name | What it is |
 |------|-----------|
-| `:html-markup` | `markup-emitter`: HTML text, each value escaped for its position through html-protocol (`escape-text` in text, `escape-attribute` in attribute values); `safe-html` values pass through |
+| `:html-markup` | `markup-emitter`: HTML text, each value escaped for its position through html-protocol (`escape-text` in text, `escape-attribute` in attribute values); a safe value passes through only where `html-protocol:safe-in-context-p` says it is safe (0.5.0) |
 | `:xml-markup` | `xml-markup-emitter`: the same for XML (names as given, `<tag/>` for an empty element) |
 | `:html-nodes` | `html-node-emitter`: builds an html-protocol `html-document` |
 | `:jinja-html` | `jinja-html-syntax`: Jinja that reads its literal text as HTML, so tags become `:element` ops and each `{{ … }}` knows whether it is in text or in an attribute (file extensions `html`, `htm`) |
@@ -22,7 +22,7 @@ HTML for [template-protocol](https://github.com/egao1980/template-protocol) (mil
 ;; => "<a title=\"&lt;&quot;&amp;'>\">&lt;\"&amp;'&gt;</a>"
 ```
 
-`make-jinja-html-environment` is template-backend-jinja's environment (untrusted, Jinja's undefined rules and limits) with syntax `:jinja-html`, emitter `:html-markup` and the filters `safe`, `escape` / `e` and `tojson` returning `safe-html`. Pass `:emitter :html-nodes` to `compile-template` for a node tree; `html-protocol:serialize` gives the same text as the markup emitter.
+`make-jinja-html-environment` is template-backend-jinja's environment (untrusted, Jinja's undefined rules and limits) with syntax `:jinja-html`, emitter `:html-markup` and the filters `safe` and `tojson` (text-only `safe-html`) and `escape` / `e` (0.5.0: `html-protocol:escape-markup`, markupsafe's escape, `safe-markup`). Pass `:emitter :html-nodes` to `compile-template` for a node tree; `html-protocol:serialize` gives the same text as the markup emitter.
 
 **One rule.** An element opened inside a control block (`if`, `for`, a macro, a `set` block) must close inside the same block. Otherwise compiling signals `template-syntax-error` with the line and column of the open tag. Void elements need no end tag and `/>` closes any element; optional end tags (`<li>` without `</li>`) are not inferred. Values are refused inside `<script>`, `<style>` and comments (no JS or CSS escaping): put data in a `data-` attribute with `|tojson`.
 
@@ -45,7 +45,7 @@ The markup emitter also takes plain Jinja or Mustache IR: literal text as is, va
 
 Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/template.md), section "template-backend-html (T2)". Tests: `cl-repo test` (the sealed T2 contract, compiled and interpreted).
 
-**safe-html with `+` and `~` (0.3.0).** As Jinja's `Markup`: when one side is `safe-html` the other side is escaped and the result stays `safe-html` (`tp:template-add` / `tp:template-concat` methods, any front end). `safe-html + 1` is an error, as in Jinja. Checked against Jinja 3.1.6 with autoescape (`tests/fixtures/`).
+**safe-html with `+` and `~` (0.3.0).** As Jinja's `Markup`: when one side is `safe-html` the other side is escaped and the result stays safe (0.5.0: `html-protocol:markup-concat`, contexts intersect) (`tp:template-add` / `tp:template-concat` methods, any front end). `safe-html + 1` is an error, as in Jinja. Checked against Jinja 3.1.6 with autoescape (`tests/fixtures/`).
 
 ```lisp
 (html-protocol:safe-html-string
@@ -53,7 +53,7 @@ Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl
 ;; => "<b>&lt;i&gt;"
 ```
 
-**i18n (0.4.0).** `make-jinja-html-environment :i18n t` (or `:catalog C`) gives Jinja's `jinja2.ext.i18n` under `:jinja-html`: `{% trans %}`, `_()`, `gettext`, `ngettext`, `pgettext`, `npgettext`. Newstyle under autoescape, as Jinja's `Markup(rv) % variables`: translation text as written, variables escaped, the result `safe-html`. Checked against Jinja 3.1.6 with autoescape (`tests/fixtures/jinja-i18n.sexp`, 76 of 76 renders agree).
+**i18n (0.4.0).** `make-jinja-html-environment :i18n t` (or `:catalog C`) gives Jinja's `jinja2.ext.i18n` under `:jinja-html`: `{% trans %}`, `_()`, `gettext`, `ngettext`, `pgettext`, `npgettext`. Newstyle under autoescape, as Jinja's `Markup(rv) % variables`: translation text as written, variables escaped, the result `safe-html`. 0.5.0: variables escaped by markupsafe rules (`&#34;` `&#39;`), the result `safe-markup` (as is in an attribute value, as Jinja); a translation with a raw `"` or a text-only variable gives text-only `safe-html`. Checked against Jinja 3.1.6 with autoescape (`tests/fixtures/jinja-i18n.sexp`, 76 of 76 renders agree).
 
 ```lisp
 (tp:render-template
@@ -65,7 +65,22 @@ Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl
 ;; => "<p>Hallo <b>&lt;i&gt;</b></p>"
 ```
 
+**Safe values by context (0.5.0).** On html-protocol 0.6.0. A value is written as is only where `html-protocol:safe-in-context-p` says so: `:text` for text, `:attribute` for attribute values (markup, XML and nodes emitters). `safe-markup` (`|e`, i18n, `+` / `~` of `safe-markup` and strings) is safe in both; `safe-attribute` in attribute values only; `|safe`, `|tojson`, captures, macro output and hand-built `safe-html` in text only, so escaped in an attribute. A user subclass with its own `safe-in-context-p` method is honoured. URL attributes are checked first, as before: only `safe-url` skips the check. Checked against Jinja 3.1.6 (`tests/fixtures/jinja-attr.sexp`, 37 rows, 10 documented divergences).
+
+```lisp
+;; "<p title=\"{{ x|e }}\"></p>" with x = "a\"b": as is, as Jinja
+;; => "<p title=\"a&#34;b\"></p>"
+```
+
 ## Changes
+
+### 0.5.0
+
+- Safe values by context (#13), html-protocol 0.6.0: the emitters decide through `safe-in-context-p`; dynamic attributes keep attribute-safe parts as is (same bytes from the nodes emitter).
+- `escape` / `e`: `html-protocol:escape-markup` (`&#34;` / `&#39;` in text output too); a value safe for text unchanged.
+- `+` / `~` with safe values: `html-protocol:markup-concat` (markupsafe escaping, contexts intersect).
+- i18n under `:jinja-html`: `safe-markup` (as is in attribute values); a raw `"` in the translation or a text-only variable gives text-only `safe-html`.
+- `safe`, `tojson`, captures and hand-built `safe-html` stay text-only: escaped in attribute values.
 
 ### 0.4.0
 
