@@ -6,7 +6,7 @@
   ;; html-protocol: escape-text / escape-attribute, safe-html, nodes.
   ;; template-protocol: the IR, emitter protocol, registries, conditions.
   ;; template-backend-jinja: the Jinja parser under :jinja-html.
-  :depends-on ((:version "html-protocol" "0.4.0")
+  :depends-on ((:version "html-protocol" "0.6.0")
                (:version "template-protocol" "0.10.0")
                (:version "template-backend-jinja" "0.9.0")
                (:version "policy-protocol" "0.5.0")
@@ -40,10 +40,13 @@
                (:file "example-test")
                (:file "url-test")
                (:file "i18n-test")
+               (:file "context-test")
                (:module "fixtures" :components ((:static-file "jinja-markup.sexp")
                                                 (:static-file "gen-jinja-markup.py")
                                                 (:static-file "jinja-i18n.sexp")
-                                                (:static-file "gen-jinja-i18n.py"))))
+                                                (:static-file "gen-jinja-i18n.py")
+                                                (:static-file "jinja-attr.sexp")
+                                                (:static-file "gen-jinja-attr.py"))))
   :perform (test-op (o c)
                     (unless (symbol-call :rove :run c)
                       (error "tests failed for ~A" (component-name c)))))

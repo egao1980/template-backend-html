@@ -288,8 +288,11 @@ a value part, one settled by literal text, a non-URL attribute.")
   (check-both-emitters "<p>{{ x|safe ~ x }}</p>" (dict "x" "<i>") "<p><i>&lt;i&gt;</p>")
   (check-both-emitters "<p>{{ 'a' ~ none ~ 1 ~ true ~ x }}</p>" (dict "x" "<")
                        "<p>aNone1True&lt;</p>")
+  ;; 0.5.0 (#13): the string side is escaped by markupsafe rules (&#34;), the
+  ;; result is text-only (s is a hand-built safe-html), so escaped in the
+  ;; attribute; a safe-markup s is written as is (context-test.lisp)
   (check-both-emitters "<p title=\"{{ s ~ x }}\"></p>" (dict "s" (html:safe-html "<b>") "x" "\"")
-                       "<p title=\"&lt;b>&quot;\"></p>"))
+                       "<p title=\"&lt;b>&amp;#34;\"></p>"))
 
 ;;; #4 (0.3.0): + and ~ through TEMPLATE-ADD / TEMPLATE-CONCAT methods on
 ;;; safe-html. Reference: Jinja 3.1.6 with autoescape and Markup values,

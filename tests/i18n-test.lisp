@@ -13,7 +13,9 @@
                ("Hi <b>%(n)s</b>" "Hallo <b>%(n)s</b> & Co")
                ("A & B" "A & B")
                ("%(num)d <i>apple</i>" #("%(num)d <i>Apfel</i>" "%(num)d <i>Äpfel</i>"))
-               ("Open & close" "Öffnen & schließen" :context "menu"))))
+               ("Open & close" "Öffnen & schließen" :context "menu")
+               ;; 0.5.0 (#13): a raw double quote in the translation
+               ("Say %(w)s" "Sag \"%(w)s\""))))
 
 (defun i18n-env (&rest args)
   (apply #'h:make-jinja-html-environment :i18n t :catalog (i18n-catalog) :cache nil args))
@@ -57,7 +59,11 @@
                  "<p>Hallo</p>"))))
   (testing "without :i18n trans is an unknown tag"
     (ok (signals (render "<p>{% trans %}Hello{% endtrans %}</p>" (dict)) 'tp:template-syntax-error)))
-  (testing "value in an attribute: escaped by position, as any safe-html value (render-safe-html-data)"
+  (testing "value in an attribute: written as is, as Jinja (0.5.0, #13: safe-markup)"
     (ok (equal (render "<p title=\"{{ _('Hi <b>%(n)s</b>', n=x) }}\"></p>" (dict "x" "<i>")
                        :environment (i18n-env))
-               "<p title=\"Hallo &lt;b>&amp;lt;i&amp;gt;&lt;/b> &amp; Co\"></p>"))))
+               "<p title=\"Hallo <b>&lt;i&gt;</b> & Co\"></p>")))
+  (testing "a raw double quote in the translation: text-only, escaped in an attribute (fail-safe; Jinja breaks the attribute)"
+    (ok (equal (render "<p title=\"{{ _('Say %(w)s', w=x) }}\">{{ _('Say %(w)s', w=x) }}</p>" (dict "x" "<i>")
+                       :environment (i18n-env))
+               "<p title=\"Sag &quot;&amp;lt;i&amp;gt;&quot;\">Sag \"&lt;i&gt;\"</p>"))))
