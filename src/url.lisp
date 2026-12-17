@@ -149,6 +149,57 @@ string, unchecked."
                      (search "src" local) (search "uri" local) (search "url" local))
                  :url))))))
 
+(defun %script-attribute-kind (name)
+  "0.6.0 (#19): the language the attribute NAME (string or symbol) holds
+ code in: :JS for an event handler (on…), :CSS for style, :HTML for srcdoc,
+ else NIL. A namespace prefix is dropped (xlink:onclick is onclick). There is
+ no JS, CSS or nested-HTML escaping, so values are refused there as in
+ <script> and <style>."
+  (let* ((name (string-downcase (string name)))
+         (colon (position #\: name))
+         (local (if colon (subseq name (1+ colon)) name)))
+    (cond ((and (> (length local) 2) (string= "on" local :end2 2)) :js)
+          ((string= local "style") :css)
+          ((string= local "srcdoc") :html))))
+
+(defun %refresh-attribute-p (attribute element)
+  "0.6.0 (#19): is ATTRIBUTE of ELEMENT a <meta> content, which a refresh
+reads as a URL?"
+  (and attribute element
+       (string-equal (string attribute) "content")
+       (string-equal (string element) "meta")))
+
+(defun %refresh-url-span (value)
+  "0.6.0 (#19): the (START . END) of the URL in VALUE read as a refresh
+(WHATWG shared declarative refresh steps: time, ; or , or space, optional
+url=, optional quotes), or NIL when VALUE is no refresh with a URL."
+  (let ((end (length value))
+        (i 0))
+    (flet ((space-p (c) (member c '(#\Space #\Tab #\Newline #\Return #\Page))))
+      (flet ((skip-space () (loop while (and (< i end) (space-p (char value i))) do (incf i))))
+        (skip-space)
+        (let ((time-start i))
+          (loop while (and (< i end) (or (digit-char-p (char value i)) (char= (char value i) #\.)))
+                do (incf i))
+          (when (= i time-start)
+            (return-from %refresh-url-span nil)))
+        (let ((spaced (and (< i end) (space-p (char value i)))))
+          (skip-space)
+          (cond ((>= i end) (return-from %refresh-url-span nil))
+                ((member (char value i) '(#\; #\,)) (incf i) (skip-space))
+                ((not spaced) (return-from %refresh-url-span nil))))
+        (let ((before-url i))
+          (when (and (<= (+ i 3) end) (string-equal "url" value :start2 i :end2 (+ i 3)))
+            (incf i 3)
+            (skip-space)
+            (if (and (< i end) (char= (char value i) #\=))
+                (progn (incf i) (skip-space))
+                (setf i before-url))))
+        (let* ((quote-char (and (< i end) (find (char value i) "'\"")))
+               (start (if quote-char (1+ i) i))
+               (stop (or (and quote-char (position quote-char value :start start)) end)))
+          (and (< start stop) (cons start stop)))))))
+
 (defun %replace-urls (value spans check)
   "VALUE with each (START . END) of SPANS replaced by CHECK of that substring."
   (with-output-to-string (out)
@@ -179,12 +230,16 @@ string, unchecked."
 
 (defun check-url-attribute (value attribute &key (policy *url-policy*) element)
   "VALUE (a string) of the attribute ATTRIBUTE with each URL it holds checked
-(CHECK-URL). VALUE unchanged when ATTRIBUTE holds no URL."
+(CHECK-URL). VALUE unchanged when ATTRIBUTE holds no URL. 0.6.0 (#19): the
+content of a <meta> (ELEMENT \"meta\") holds the URL of a refresh."
   (flet ((check (url) (check-url url :policy policy :attribute attribute :element element)))
-    (case (url-attribute-kind attribute)
+    (case (or (url-attribute-kind attribute)
+              (and (%refresh-attribute-p attribute element) :refresh))
       (:url (check value))
       (:srcset (%replace-urls value (%srcset-spans value) #'check))
       (:url-list (%replace-urls value (%token-spans value 0 (length value)) #'check))
+      (:refresh (let ((span (%refresh-url-span value)))
+                  (if span (%replace-urls value (list span) #'check) value)))
       (t value))))
 
 ;;; ---- the template filter and the emitters ----
@@ -237,8 +292,10 @@ string, unchecked."
 (defun %url-attribute-value (tag name parts)
   "PARTS (TP:EMITTER-ATTRIBUTE-VALUE's) of the attribute NAME of TAG,
 checked by the environment's html_url filter when a value may decide a URL
-in it; NIL when there is nothing to check."
-  (let ((kind (url-attribute-kind name)))
+in it; NIL when there is nothing to check. 0.6.0 (#19): also a <meta>
+content (a refresh's URL)."
+  (let ((kind (or (url-attribute-kind name)
+                  (%refresh-attribute-p name tag))))
     (when (and kind
                (find-if (lambda (part) (member (car part) '(:value :expr))) parts)
                (not (and (eq kind :url)

@@ -74,12 +74,27 @@ only decision), else its string through ESCAPER."
       (write-string (html:safe-value-string value) stream)
       (funcall escaper (%value-string value) stream)))
 
+(defun %check-script-attribute (tag name parts)
+  "0.6.0 (#19): refuse a value in an event handler, style or srcdoc
+attribute (%SCRIPT-ATTRIBUTE-KIND), as :jinja-html refuses one in <script>:
+TEMPLATE-RENDER-ERROR. Literal text alone passes."
+  (let ((kind (%script-attribute-kind name)))
+    (when (and kind (find-if (lambda (part) (member (car part) '(:value :expr))) parts))
+      (error 'tp:template-render-error
+             :message (format nil "A value in the ~A attribute of <~A>: no ~A escaping; ~
+                                   put data in a data- attribute"
+                              (%string-name name) (%string-name tag)
+                              (ecase kind (:js "JavaScript") (:css "CSS") (:html "nested HTML")))))))
+
 (defun %dynamic-attribute-value (tag name parts)
   "0.5.0 (#13): the value of a dynamic attribute, for the markup and nodes
-emitters alike. The URL check first, unchanged. One expression: the value
-itself when safe for :attribute. Parts with an attribute-safe value part: a
-SAFE-ATTRIBUTE of literal text escaped, attribute-safe parts as is, other
-parts' strings escaped. NIL: the default method's plain string."
+emitters alike. 0.6.0 (#19): none in an event handler, style or srcdoc
+attribute (%CHECK-SCRIPT-ATTRIBUTE). The URL check first, unchanged. One
+expression: the value itself when safe for :attribute. Parts with an
+attribute-safe value part: a SAFE-ATTRIBUTE of literal text escaped,
+attribute-safe parts as is, other parts' strings escaped. NIL: the default
+method's plain string."
+  (%check-script-attribute tag name parts)
   (or (%url-attribute-value tag name parts)
       (let ((first (first parts)))
         (cond ((and (eq (car first) :expr) (null (rest parts)))

@@ -7,7 +7,7 @@ HTML for [template-protocol](https://github.com/egao1980/template-protocol) (mil
 | `:html-markup` | `markup-emitter`: HTML text, each value escaped for its position through html-protocol (`escape-text` in text, `escape-attribute` in attribute values); a safe value passes through only where `html-protocol:safe-in-context-p` says it is safe (0.5.0) |
 | `:xml-markup` | `xml-markup-emitter`: the same for XML (names as given, `<tag/>` for an empty element) |
 | `:html-nodes` | `html-node-emitter`: builds an html-protocol `html-document` |
-| `:jinja-html` | `jinja-html-syntax`: Jinja that reads its literal text as HTML, so tags become `:element` ops and each `{{ … }}` knows whether it is in text or in an attribute (file extensions `html`, `htm`) |
+| `:jinja-html` | `jinja-html-syntax`: Jinja that reads its literal text as HTML, so tags become `:element` ops and each `{{ … }}` knows whether it is in text or in an attribute (0.6.0: no file extensions; an environment made by `make-jinja-html-environment` reads `.html` with it) |
 
 ```lisp
 (asdf:load-system "template-backend-html")
@@ -24,7 +24,7 @@ HTML for [template-protocol](https://github.com/egao1980/template-protocol) (mil
 
 `make-jinja-html-environment` is template-backend-jinja's environment (untrusted, Jinja's undefined rules and limits) with syntax `:jinja-html`, emitter `:html-markup` and the filters `safe` and `tojson` (text-only `safe-html`) and `escape` / `e` (0.5.0: `html-protocol:escape-markup`, markupsafe's escape, `safe-markup`). Pass `:emitter :html-nodes` to `compile-template` for a node tree; `html-protocol:serialize` gives the same text as the markup emitter.
 
-**One rule.** An element opened inside a control block (`if`, `for`, a macro, a `set` block) must close inside the same block. Otherwise compiling signals `template-syntax-error` with the line and column of the open tag. Void elements need no end tag and `/>` closes any element; optional end tags (`<li>` without `</li>`) are not inferred. Values are refused inside `<script>`, `<style>` and comments (no JS or CSS escaping): put data in a `data-` attribute with `|tojson`.
+**One rule.** An element opened inside a control block (`if`, `for`, a macro, a `set` block) must close inside the same block. Otherwise compiling signals `template-syntax-error` with the line and column of the open tag. Void elements need no end tag and `/>` closes any element; optional end tags (`<li>` without `</li>`) are not inferred. Values are refused inside `<script>`, `<style>` and comments (no JS or CSS escaping), and (0.6.0) in event handler (`on…`), `style` and `srcdoc` attribute values, and right after `<` or `</` (a tag name): put data in a `data-` attribute with `|tojson`. The markup and nodes emitters refuse such attribute values from any front end (`template-render-error`). The URL of a `<meta>` refresh (`content="0;url={{ u }}"`) is checked like `href`.
 
 The markup emitter also takes plain Jinja or Mustache IR: literal text as is, values escaped. The nodes emitter needs structural IR (`template-unsupported-emitter` otherwise, with `use-value`).
 
@@ -73,6 +73,14 @@ Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl
 ```
 
 ## Changes
+
+### 0.6.0
+
+- `<{{ x }}`, `</{{ x }}`: `template-syntax-error` at the `<` (#18).
+- Values in `on…`, `style` and `srcdoc` attributes: refused (`:jinja-html` at compile time, the emitters at render time); a `<meta>` refresh URL is checked by the URL policy (#19).
+- Jinja filters on safe values (captures, macro output, `|safe`) as on Jinja's `Markup`: `trim`, `upper`, `lower`, `capitalize` keep markup; `replace`, `join`, `indent` escape the other side; `length`, `count`, `first`, `last`, `list`, `reverse` read the string; Python `str()` of a safe value is its string. Checked against Jinja 3.1.6 (`tests/fixtures/jinja-safe-filters.sexp`, 184 of 184 renders agree) (#20).
+- No `html` / `htm` file extensions: a plain Jinja environment's `.html` templates stay Jinja (#21).
+- template-protocol 0.11.0.
 
 ### 0.5.0
 
