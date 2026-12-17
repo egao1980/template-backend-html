@@ -1,5 +1,5 @@
 (defsystem "template-backend-html"
-  :version "0.5.0"
+  :version "0.6.0"
   :description "HTML for template-protocol (T2): markup emitter (HTML / XML, escaping by position), html-protocol nodes emitter, and the HTML-aware Jinja mode :jinja-html"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -7,7 +7,7 @@
   ;; template-protocol: the IR, emitter protocol, registries, conditions.
   ;; template-backend-jinja: the Jinja parser under :jinja-html.
   :depends-on ((:version "html-protocol" "0.6.0")
-               (:version "template-protocol" "0.10.0")
+               (:version "template-protocol" "0.11.0")
                (:version "template-backend-jinja" "0.9.0")
                (:version "policy-protocol" "0.5.0")
                (:version "logic-protocol" "0.8.0")
@@ -41,12 +41,15 @@
                (:file "url-test")
                (:file "i18n-test")
                (:file "context-test")
+               (:file "review-test")
                (:module "fixtures" :components ((:static-file "jinja-markup.sexp")
                                                 (:static-file "gen-jinja-markup.py")
                                                 (:static-file "jinja-i18n.sexp")
                                                 (:static-file "gen-jinja-i18n.py")
                                                 (:static-file "jinja-attr.sexp")
-                                                (:static-file "gen-jinja-attr.py"))))
+                                                (:static-file "gen-jinja-attr.py")
+                                                (:static-file "jinja-safe-filters.sexp")
+                                                (:static-file "gen-jinja-safe-filters.py"))))
   :perform (test-op (o c)
                     (unless (symbol-call :rove :run c)
                       (error "tests failed for ~A" (component-name c)))))

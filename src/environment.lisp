@@ -37,6 +37,138 @@ safe-attribute too."
         ((html:safe-url-p value) (html:safe-url-string value))
         (t (j:jinja-string value))))
 
+;;; 0.6.0 (#20): Jinja's string filters on safe values, as on Markup
+;;; (Jinja 3.1.6, fixtures/jinja-safe-filters.sexp). Each wraps the plain
+;;; Jinja filter of the same name.
+;;;   trim upper lower capitalize   a safe value in: the filter on its
+;;;       string, the result the same kind of safe value (Markup.strip, …)
+;;;   replace join indent   markupsafe rules: when the value or an argument
+;;;       is safe, the strings are escaped and the result is safe
+;;;   length count first last list reverse   the safe value's string (first
+;;;       and last give a plain character, escaped when written)
+
+(defvar *jinja-filter-environment* (j:make-jinja-environment)
+  "A plain Jinja environment: the filters the HTML ones wrap.")
+
+(defun %jinja-filter (name)
+  (or (tp:find-template-filter name *jinja-filter-environment*)
+      (error "No Jinja filter ~S" name)))
+
+(defun %markup-value-p (value)
+  "A value Jinja would see as Markup: safe in :text or :attribute."
+  (typep value '(or html:safe-html html:safe-attribute)))
+
+(defun %like (value string)
+  "STRING as the same kind of safe value as VALUE."
+  (etypecase value
+    (html:safe-markup (html:safe-markup string))
+    (html:safe-html (html:safe-html string))
+    (html:safe-attribute (html:safe-attribute string))))
+
+(defun %markup-kind (&rest values)
+  "An empty safe value of the contexts all safe VALUES share (strings share
+every one), for %LIKE: HTML:MARKUP-CONCAT decides."
+  (apply #'html:markup-concat
+         (mapcar (lambda (v) (if (%markup-value-p v) (%like v "") "")) values)))
+
+(defun %escaped-string (value)
+  "VALUE's markup: a safe value's string, else its string escaped by
+markupsafe rules."
+  (if (%markup-value-p value)
+      (html:safe-value-string value)
+      (html:safe-value-string (html:escape-markup (if (stringp value) value (%value-string value))))))
+
+(defun %arguments (args names)
+  "ARGS after a filter's value (positional, then keywords) in the order of
+NAMES (keywords); :UNSET for a missing one. Second value NIL when ARGS
+has a keyword not in NAMES or too many positionals."
+  (let* ((split (or (position-if #'keywordp args) (length args)))
+         (positional (subseq args 0 split))
+         (keywords (nthcdr split args))
+         (values (loop for name in names
+                       for i from 0
+                       collect (if (< i (length positional)) (nth i positional) :unset)))
+         (ok (<= (length positional) (length names))))
+    (loop for (key value) on keywords by #'cddr
+          for i = (position key names)
+          do (if (and i (eq (nth i values) :unset))
+                 (setf (nth i values) value)
+                 (setf ok nil)))
+    (values values ok)))
+
+(defun %positional (values)
+  "VALUES without the trailing :UNSET ones (a positional argument list)."
+  (let ((end (position :unset values)))
+    (subseq values 0 end)))
+
+(defun %markup-keeping-filter (name)
+  "Jinja's filter NAME; on a safe value, run on its string, the result the
+same kind of safe value."
+  (let ((next (%jinja-filter name)))
+    (lambda (value &rest args)
+      (if (%markup-value-p value)
+          (let ((result (apply next (html:safe-value-string value) args)))
+            (if (stringp result) (%like value result) result))
+          (apply next value args)))))
+
+(defun %string-taking-filter (name)
+  "Jinja's filter NAME; a safe value is read as its string."
+  (let ((next (%jinja-filter name)))
+    (lambda (value &rest args)
+      (apply next (if (%markup-value-p value) (html:safe-value-string value) value) args))))
+
+(defun %markup-replace-filter ()
+  "Jinja's replace(s, old, new, count). Autoescape: when S, OLD or NEW is
+safe, S is markup (escaped unless safe), OLD and NEW are escaped unless
+safe, and the result is safe."
+  (let ((next (%jinja-filter "replace")))
+    (lambda (s &rest args)
+      (multiple-value-bind (values ok) (%arguments args '(:old :new :count))
+        (destructuring-bind (old new count) values
+          (if (or (not ok) (eq old :unset) (eq new :unset)
+                  (notany #'%markup-value-p (list s old new)))
+              (apply next s args)
+              (%like (%markup-kind s new)
+                     (apply next (%escaped-string s) (%escaped-string old) (%escaped-string new)
+                            (%positional (list count))))))))))
+
+(defun %markup-join-filter ()
+  "Jinja's join(value, d, attribute). Autoescape: when D or an item is safe,
+the others are escaped and the result is safe (HTML:MARKUP-CONCAT)."
+  (let ((next (%jinja-filter "join"))
+        (to-list (%jinja-filter "list"))
+        (map (%jinja-filter "map")))
+    (lambda (value &rest args)
+      (multiple-value-bind (values ok) (%arguments args '(:d :attribute))
+        (destructuring-bind (d attribute) values
+          (let* ((d (if (eq d :unset) "" d))
+                 (items (and ok
+                             (coerce (if (member attribute '(:unset :null))
+                                         (funcall to-list value)
+                                         (funcall map value :attribute attribute))
+                                     'list))))
+            (if (or (not ok) (notany #'%markup-value-p (cons d items)))
+                (apply next value args)
+                (let ((result (apply #'html:markup-concat
+                                     (loop for (item . more) on items
+                                           collect (%markup-operand item)
+                                           when more collect (%markup-operand d)))))
+                  (tp:check-template-limit :value-size (length (html:safe-value-string result)))
+                  result))))))))
+
+(defun %markup-indent-filter ()
+  "Jinja's indent(s, width, first, blank). On a safe value: a string width
+escaped, the result the same kind of safe value."
+  (let ((next (%jinja-filter "indent")))
+    (lambda (s &rest args)
+      (multiple-value-bind (values ok) (%arguments args '(:width :first :blank))
+        (if (or (not ok) (not (%markup-value-p s)))
+            (apply next s args)
+            (destructuring-bind (width first blank) values
+              (%like s (apply next (html:safe-value-string s)
+                              (%positional (list (if (stringp width) (%escaped-string width) width)
+                                                 first blank))))))))))
+
 (defclass i18n-capture-emitter (markup-emitter)
   ((text-only :initform nil :accessor %text-only
               :documentation "T after a raw double quote in the translation or a text-only variable."))
@@ -114,7 +246,15 @@ markupsafe rules), or text-only SAFE-HTML (I18N-CAPTURE-EMITTER)."
                                             (list "e" #'%filter-escape :safe t)
                                             (list "tojson" #'%filter-tojson :safe t)
                                             (list "safe_url" #'%filter-safe-url :safe t)
-                                            (list "string" #'%filter-string :safe t))
+                                            (list "string" #'%filter-string :safe t)
+                                            ;; 0.6.0 (#20)
+                                            (list "replace" (%markup-replace-filter) :safe t)
+                                            (list "join" (%markup-join-filter) :safe t)
+                                            (list "indent" (%markup-indent-filter) :safe t))
+                                      (loop for name in '("trim" "upper" "lower" "capitalize")
+                                            collect (list name (%markup-keeping-filter name) :safe t))
+                                      (loop for name in '("length" "count" "first" "last" "list" "reverse")
+                                            collect (list name (%string-taking-filter name) :safe t))
                                       (and url-policy-p
                                            (list (list "html_url" (url-filter url-policy) :safe t)))
                                       filters)

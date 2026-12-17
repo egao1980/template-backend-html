@@ -29,6 +29,18 @@
 (defmethod tp:template-value-string ((syntax jinja-html-syntax) (value html:safe-attribute))
   (html:safe-attribute-string value))
 
+;;; 0.6.0 (#20): Python's str() of a safe value is its string, as str() of
+;;; a Markup is its markup: Jinja filters that take a string (title,
+;;; wordcount, …) read it, not the Lisp object.
+(defmethod j:jinja-string ((value html:safe-html))
+  (html:safe-html-string value))
+
+(defmethod j:jinja-string ((value html:safe-url))
+  (html:safe-url-string value))
+
+(defmethod j:jinja-string ((value html:safe-attribute))
+  (html:safe-attribute-string value))
+
 ;;; safe-html with + and ~ (0.3.0, #4): template-protocol 0.8.0's
 ;;; TEMPLATE-ADD / TEMPLATE-CONCAT, for any front end. As Jinja's Markup:
 ;;; when either side is safe the other side's string is escaped. 0.5.0
@@ -88,4 +100,8 @@ names it). 0.5.0: HTML:MARKUP-CONCAT."
 
 (tp:register-template-filter "html_concat" #'html-concat :safe t)
 
-(tp:register-syntax :jinja-html 'jinja-html-syntax :extensions '("html" "htm"))
+;;; 0.6.0 (#21): no file extensions. A loader's syntax beats the
+;;; environment's (TP:GET-TEMPLATE), so claiming "html" turned every .html
+;;; template of a plain Jinja environment into :jinja-html. An environment
+;;; made by MAKE-JINJA-HTML-ENVIRONMENT reads .html as :jinja-html anyway.
+(tp:register-syntax :jinja-html 'jinja-html-syntax)

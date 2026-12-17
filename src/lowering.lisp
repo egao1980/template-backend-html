@@ -206,6 +206,12 @@ to the end of the input (OPEN NIL). The child ops."
           ((%op-p item)
            (%next in)
            (%emit buffer (%lower-content-op item)))
+          ((and (char= item #\<)
+                (or (%op-p (%peek in 1))
+                    (and (eql (%peek-char in 1) #\/) (%op-p (%peek in 2)))))
+           ;; 0.6.0 (#18): a value right after "<" or "</" would write a tag name.
+           (%fail (%position in) "~A right after \"<\": a value cannot write a tag name"
+                  (%op-kind (if (%op-p (%peek in 1)) (%peek in 1) (%peek in 2)))))
           ((and (char= item #\<) (eql (%peek-char in 1) #\!))
            (%markup-declaration in buffer))
           ((and (char= item #\<) (eql (%peek-char in 1) #\/)
@@ -423,13 +429,21 @@ as a value, (:call-expr NAME ARGS) (0.2.0, #3)."
             ((null item)
              (%fail start "Unterminated value of ~A in <~A>" attr-name name))
             ((%op-p item)
-             (let ((value (%attribute-part item)))
-               (if value
-                   (progn (flush)
-                     (push value parts)
-                     (%next in))
-                   (%fail (%position in) "~A inside the value of ~A in <~A>"
-                          (%op-kind item) attr-name name))))
+             (let ((value (and (not (%script-attribute-kind attr-name))
+                               (%attribute-part item))))
+               (cond (value
+                      (flush)
+                      (push value parts)
+                      (%next in))
+                     ((%script-attribute-kind attr-name)
+                      ;; 0.6.0 (#19): no JS, CSS or nested-HTML escaping.
+                      (%fail (%position in) "~A inside the value of ~A in <~A>: no escaping for ~
+                                 event handler, style or srcdoc values; put data in a ~
+                                 data- attribute"
+                             (%op-kind item) attr-name name))
+                     (t
+                      (%fail (%position in) "~A inside the value of ~A in <~A>"
+                             (%op-kind item) attr-name name)))))
             ((char= item quote-char)
              (%next in)
              (flush)

@@ -7,8 +7,9 @@
     (ok (typep s 'h:jinja-html-syntax))
     (ok (typep s 'j:jinja-syntax) "a Jinja syntax: the Jinja parser does the Jinja part")
     (ok (eq :jinja-html (j:jinja-syntax-keyword s))))
-  (ok (eq :jinja-html (tp:find-syntax-by-extension "html")))
-  (ok (eq :jinja-html (tp:find-syntax-by-extension ".htm")))
+  ;; 0.6.0 (#21): no file extension: .html stays the environment's syntax.
+  (ok (null (tp:find-syntax-by-extension "html")))
+  (ok (null (tp:find-syntax-by-extension ".htm")))
   (ok (eq :jinja-html (getf (header "<p></p>") :syntax))))
 
 (deftest emitters-registered
