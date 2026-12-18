@@ -68,24 +68,30 @@ markupsafe rules, the result safe where both sides are."
     (tp:check-template-limit :value-size (length (html:safe-value-string result)))
     result))
 
-(defmethod tp:template-concat ((a html:safe-html) b)
+(defmethod tp:template-concat (syntax (a html:safe-html) b)
+  (declare (ignore syntax))
   (%markup-join a b))
 
-(defmethod tp:template-concat (a (b html:safe-html))
+(defmethod tp:template-concat (syntax a (b html:safe-html))
+  (declare (ignore syntax))
   (%markup-join a b))
 
-(defmethod tp:template-concat ((a html:safe-attribute) b)
+(defmethod tp:template-concat (syntax (a html:safe-attribute) b)
+  (declare (ignore syntax))
   (%markup-join a b))
 
-(defmethod tp:template-concat (a (b html:safe-attribute))
+(defmethod tp:template-concat (syntax a (b html:safe-attribute))
+  (declare (ignore syntax))
   (%markup-join a b))
 
-(defmethod tp:template-add ((a html:safe-html) b)
+(defmethod tp:template-add (syntax (a html:safe-html) b)
+  (declare (ignore syntax))
   (if (or (stringp b) (%safe-value-p b))
       (%markup-join a b)
       (call-next-method)))
 
-(defmethod tp:template-add (a (b html:safe-html))
+(defmethod tp:template-add (syntax a (b html:safe-html))
+  (declare (ignore syntax))
   (if (stringp a)
       (%markup-join a b)
       (call-next-method)))
@@ -96,7 +102,7 @@ for values that are not safe (0.2.0; the html_concat filter, kept for IR that
 names it). 0.5.0: HTML:MARKUP-CONCAT."
   (if (or (%safe-value-p a) (%safe-value-p b))
       (%markup-join a b)
-      (tp:template-concat (j:jinja-string a) (j:jinja-string b))))
+      (tp:template-concat (tp:current-template-syntax) (j:jinja-string a) (j:jinja-string b))))
 
 (tp:register-template-filter "html_concat" #'html-concat :safe t)
 
