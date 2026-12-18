@@ -74,6 +74,11 @@ Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl
 
 ## Changes
 
+### 0.7.0
+
+- template-protocol 0.13.0 (template-protocol#50): the `+` / `~` methods for safe values take the syntax first and leave it unspecialised; `html_concat` passes `current-template-syntax`.
+- template-backend-jinja 0.12.0: `:jinja-html` gets Python's operator rules (`{{ true + 1 }}` → `2`, `{{ '%d items' % n }}`).
+
 ### 0.6.0
 
 - `<{{ x }}`, `</{{ x }}`: `template-syntax-error` at the `<` (#18).

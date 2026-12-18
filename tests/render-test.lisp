@@ -14,6 +14,13 @@
               (dict "u" (hostile))
               "<a href=\"/u/&lt;&quot;&amp;'>\" title=\"&lt;&quot;&amp;'>\">&lt;\"&amp;'&gt;</a>"))
 
+(deftest render-python-operators
+  ;; 0.7.0: :jinja-html is Jinja, so Python's operator rules hold
+  ;; (template-backend-jinja 0.12.0, template-protocol 0.13.0)
+  (check-both "<p title=\"{{ true + 1 }}\">{{ 1 == true }} {{ '%d items' % n }} {{ '<%s>' % s }}</p>"
+              (dict "n" 3 "s" "&")
+              "<p title=\"2\">True 3 items &lt;&amp;&gt;</p>"))
+
 (deftest render-literal-markup-unchanged
   (check-both "<p title=\"a &amp; b\">x &amp; y</p>"
               (dict)
