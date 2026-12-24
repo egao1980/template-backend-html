@@ -25,7 +25,8 @@
 
 (defsystem "template-backend-html/tests"
   :description "Sealed T2 contract: markup and nodes emitters, :jinja-html lowering and its syntax errors, the brief's example through text, markup and nodes emitters"
-  :depends-on ("template-backend-html" (:version "rove" "0.11.1")
+  :depends-on ("template-backend-html" (:version "rove" "0.15.1")
+               (:version "rove-fixtures" "0.1.2")
                (:version "i18n-protocol" "0.2.0"))
   :pathname "tests"
   :serial t
