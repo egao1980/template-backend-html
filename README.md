@@ -74,6 +74,10 @@ Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl
 
 ## Changes
 
+### 0.7.1
+
+- URL attributes: a value safe for `:attribute` (`|e`, `safe-markup`, `safe-attribute`) that passes the URL check is written as it is, as Jinja does, not escaped a second time (#14). The check reads the attribute as the browser will (character references decoded), so `&#32;` or `&#59;` in such a value cannot hide a URL of `ping`, `srcset` or a refresh. Other values: escaped, and refused, as before.
+
 ### 0.7.0
 
 - template-protocol 0.13.0 (template-protocol#50): the `+` / `~` methods for safe values take the syntax first and leave it unspecialised; `html_concat` passes `current-template-syntax`.

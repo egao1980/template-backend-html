@@ -86,29 +86,33 @@ TEMPLATE-RENDER-ERROR. Literal text alone passes."
                               (%string-name name) (%string-name tag)
                               (ecase kind (:js "JavaScript") (:css "CSS") (:html "nested HTML")))))))
 
+(defun %attribute-safe-part-p (part)
+  (and (member (car part) '(:value :expr))
+       (html:safe-in-context-p (cdr part) :attribute)))
+
+(defun %joined-attribute (parts)
+  "A SAFE-ATTRIBUTE of PARTS: attribute-safe values as is, literal text and other
+values' strings escaped."
+  (let ((string (with-output-to-string (s)
+                  (loop for (kind . x) in parts
+                        do (if (eq kind :text)
+                               (html:escape-attribute x s)
+                               (%write-value x :attribute #'html:escape-attribute s))))))
+    (tp:check-template-limit :value-size (length string))
+    (html:safe-attribute string)))
+
 (defun %dynamic-attribute-value (tag name parts)
   "0.5.0 (#13): the value of a dynamic attribute, for the markup and nodes
 emitters alike. 0.6.0 (#19): none in an event handler, style or srcdoc
-attribute (%CHECK-SCRIPT-ATTRIBUTE). The URL check first, unchanged. One
-expression: the value itself when safe for :attribute. Parts with an
-attribute-safe value part: a SAFE-ATTRIBUTE of literal text escaped,
-attribute-safe parts as is, other parts' strings escaped. NIL: the default
-method's plain string."
+attribute (%CHECK-SCRIPT-ATTRIBUTE). The URL check first. One expression: the
+value itself when safe for :attribute. Parts with an attribute-safe value part:
+%JOINED-ATTRIBUTE. NIL: the default method's plain string."
   (%check-script-attribute tag name parts)
   (or (%url-attribute-value tag name parts)
       (let ((first (first parts)))
         (cond ((and (eq (car first) :expr) (null (rest parts)))
-               (and (html:safe-in-context-p (cdr first) :attribute) (cdr first)))
-              ((some (lambda (part)
-                       (and (eq (car part) :value) (html:safe-in-context-p (cdr part) :attribute)))
-                     parts)
-               (let ((string (with-output-to-string (s)
-                               (loop for (kind . x) in parts
-                                     do (if (eq kind :text)
-                                            (html:escape-attribute x s)
-                                            (%write-value x :attribute #'html:escape-attribute s))))))
-                 (tp:check-template-limit :value-size (length string))
-                 (html:safe-attribute string)))
+               (and (%attribute-safe-part-p first) (cdr first)))
+              ((some #'%attribute-safe-part-p parts) (%joined-attribute parts))
               (t nil)))))
 
 (defun %string-name (name)
