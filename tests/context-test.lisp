@@ -160,7 +160,7 @@ the nodes emitter (serialized)."
       (ok (equal (r "<p>{% trans v=x %}Hi {{ v }}{% endtrans %}</p>")
                  "<p>Hi a&#34;b&#39;&lt;&amp;</p>"))
       (ok (equal (r "<p title=\"{{ _('Say %(w)s', w=q) }}\">{{ _('Say %(w)s', w=q) }}</p>")
-                 "<p title=\"Sag &quot;&amp;#34;&quot;\">Sag \"&#34;\"</p>")
+                 "<p title=\"Sag &quot;&#34;&quot;\">Sag \"&#34;\"</p>")
           "raw double quote in the translation: text-only")
       (ok (equal (r "<p title=\"{{ _('Hi <b>%(n)s</b>', n=h) }}\"></p>")
                  "<p title=\"Hallo &lt;b>&lt;em>x&lt;/em>&lt;/b> &amp; Co\"></p>")

@@ -125,8 +125,8 @@ DIVERGENCES = {
         "macro output is a capture, text-only: escaped in an attribute",
     ),
     "<p title=\"{{ _('Say %(w)s', w=x) }}\"></p>": (
-        '<p title="Sag &quot;a&amp;#34;b&amp;#39;&amp;lt;&amp;amp;&quot;"></p>',
-        "a translation with a raw double quote is text-only: escaped in an attribute (Jinja breaks the attribute)",
+        '<p title="Sag &quot;a&#34;b&#39;&lt;&amp;&quot;"></p>',
+        "a raw double quote in the translation is escaped in an attribute (Jinja breaks the attribute)",
     ),
     "<p title=\"{{ _('Hi <b>%(n)s</b>', n=h) }}\"></p>": (
         '<p title="Hallo &lt;b>&lt;em>x&lt;/em>&lt;/b> &amp; Co"></p>',
