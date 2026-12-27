@@ -54,11 +54,12 @@
 
 (defmethod tp:emit-value ((e html-node-emitter) value position)
   ;; 0.5.0 (#13): verbatim when safe for the position's context.
-  (%add-node e (if (html:safe-in-context-p value (if (eq position :attr) :attribute :text))
-                   (if (html:safe-html-p value)
-                       value
-                       (html:safe-html (html:safe-value-string value)))
-                   (make-instance 'html:html-text :data (%value-string value))))
+  (let ((value (if (eq position :attr) (%for-attribute value) value)))
+    (%add-node e (if (html:safe-in-context-p value (if (eq position :attr) :attribute :text))
+                     (if (html:safe-html-p value)
+                         value
+                         (html:safe-html (html:safe-value-string value)))
+                     (make-instance 'html:html-text :data (%value-string value)))))
   nil)
 
 (defmethod tp:emitter-result ((e html-node-emitter))

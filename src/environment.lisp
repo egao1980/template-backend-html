@@ -171,10 +171,12 @@ escaped, the result the same kind of safe value."
 
 (defclass i18n-capture-emitter (markup-emitter)
   ((text-only :initform nil :accessor %text-only
-              :documentation "T after a raw double quote in the translation or a text-only variable."))
+              :documentation "T after a text-only variable.")
+   (quoted :initform nil :accessor %quoted
+           :documentation "T after a raw double quote in the translation."))
   (:documentation "0.5.0 (#13): the capture of an i18n global under :jinja-html
 (Markup(rv) % variables): variables escaped by markupsafe rules, the result
-SAFE-MARKUP, or text-only SAFE-HTML."))
+SAFE-MARKUP, a QUOTED-TRANSLATION (0.7.2, #17), or text-only SAFE-HTML."))
 
 (defvar *i18n-call* nil
   "T inside an i18n global's call until its capture emitter is made.")
@@ -195,7 +197,7 @@ it), else NEXT's emitter."
 
 (defmethod tp:emit-text :before ((e i18n-capture-emitter) string)
   (when (find #\" string)
-    (setf (%text-only e) t)))
+    (setf (%quoted e) t)))
 
 (defmethod tp:emit-value ((e i18n-capture-emitter) value position)
   (declare (ignore position))
@@ -211,9 +213,9 @@ it), else NEXT's emitter."
 
 (defmethod tp:emitter-capture-result ((e i18n-capture-emitter))
   (let ((string (or (tp:emitter-result e) "")))
-    (if (%text-only e)
-        (html:safe-html string)
-        (html:safe-markup string))))
+    (cond ((%text-only e) (html:safe-html string))
+          ((%quoted e) (make-instance 'quoted-translation :string string))
+          (t (html:safe-markup string)))))
 
 (defun %wrap-i18n-globals (env)
   "Rebind ENV's i18n globals so their capture is an I18N-CAPTURE-EMITTER."

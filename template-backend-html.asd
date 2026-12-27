@@ -1,5 +1,5 @@
 (defsystem "template-backend-html"
-  :version "0.7.1"
+  :version "0.7.2"
   :description "HTML for template-protocol (T2): markup emitter (HTML / XML, escaping by position), html-protocol nodes emitter, and the HTML-aware Jinja mode :jinja-html"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -44,6 +44,7 @@
                (:file "context-test")
                (:file "safe-url-test")
                (:file "review-test")
+               (:file "quoted-translation-test")
                (:module "fixtures" :components ((:static-file "jinja-markup.sexp")
                                                 (:static-file "gen-jinja-markup.py")
                                                 (:static-file "jinja-i18n.sexp")

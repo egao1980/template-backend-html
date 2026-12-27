@@ -53,7 +53,7 @@ Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl
 ;; => "<b>&lt;i&gt;"
 ```
 
-**i18n (0.4.0).** `make-jinja-html-environment :i18n t` (or `:catalog C`) gives Jinja's `jinja2.ext.i18n` under `:jinja-html`: `{% trans %}`, `_()`, `gettext`, `ngettext`, `pgettext`, `npgettext`. Newstyle under autoescape, as Jinja's `Markup(rv) % variables`: translation text as written, variables escaped, the result `safe-html`. 0.5.0: variables escaped by markupsafe rules (`&#34;` `&#39;`), the result `safe-markup` (as is in an attribute value, as Jinja); a translation with a raw `"` or a text-only variable gives text-only `safe-html`. Checked against Jinja 3.1.6 with autoescape (`tests/fixtures/jinja-i18n.sexp`, 76 of 76 renders agree).
+**i18n (0.4.0).** `make-jinja-html-environment :i18n t` (or `:catalog C`) gives Jinja's `jinja2.ext.i18n` under `:jinja-html`: `{% trans %}`, `_()`, `gettext`, `ngettext`, `pgettext`, `npgettext`. Newstyle under autoescape, as Jinja's `Markup(rv) % variables`: translation text as written, variables escaped, the result `safe-html`. 0.5.0: variables escaped by markupsafe rules (`&#34;` `&#39;`), the result `safe-markup` (as is in an attribute value, as Jinja); a text-only variable gives text-only `safe-html`. 0.7.2: a raw `"` in the translation is written as `&quot;` in an attribute, the rest as is (Jinja writes the `"` and breaks the attribute). Checked against Jinja 3.1.6 with autoescape (`tests/fixtures/jinja-i18n.sexp`, 76 of 76 renders agree).
 
 ```lisp
 (tp:render-template
@@ -73,6 +73,10 @@ Brief: cl-stack [`docs/capabilities/template.md`](https://github.com/egao1980/cl
 ```
 
 ## Changes
+
+### 0.7.2
+
+- i18n under `:jinja-html`: a translation with a raw `"` is escaped once in an attribute (#17). Its variables are escaped already, so only the quotes become `&quot;`; before, the reader saw `&lt;` for a `<`.
 
 ### 0.7.1
 
