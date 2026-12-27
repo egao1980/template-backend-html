@@ -293,7 +293,9 @@ content of a <meta> (ELEMENT \"meta\") holds the URL of a refresh."
   "PARTS (TP:EMITTER-ATTRIBUTE-VALUE's) of the attribute NAME of TAG,
 checked by the environment's html_url filter when a value may decide a URL
 in it; NIL when there is nothing to check. 0.6.0 (#19): also a <meta>
-content (a refresh's URL)."
+content (a refresh's URL). 0.7.1 (#14): with an attribute-safe value among PARTS
+the check reads the attribute as the browser will, references decoded; what
+passes unchanged is written as it is, not escaped again."
   (let ((kind (or (url-attribute-kind name)
                   (%refresh-attribute-p name tag))))
     (when (and kind
@@ -301,9 +303,17 @@ content (a refresh's URL)."
                (not (and (eq kind :url)
                          (eq (car (first parts)) :text)
                          (%scheme-settled-p (cdr (first parts))))))
-      (flet ((name-string (x) (if (symbolp x) (string-downcase (symbol-name x)) (string x))))
-        (funcall (or (tp:find-template-filter "html_url") (url-filter))
-                 (map 'vector #'cdr parts)
-                 (map 'string (lambda (part) (if (eq (car part) :text) #\l #\d)) parts)
-                 (name-string name)
-                 (name-string tag))))))
+      (labels ((name-string (x) (if (symbolp x) (string-downcase (symbol-name x)) (string x)))
+               (check (parts)
+                 (funcall (or (tp:find-template-filter "html_url") (url-filter))
+                          (map 'vector #'cdr parts)
+                          (map 'string (lambda (part) (if (eq (car part) :text) #\l #\d)) parts)
+                          (name-string name)
+                          (name-string tag))))
+        (if (some #'%attribute-safe-part-p parts)
+            (let* ((markup (%joined-attribute parts))
+                   (text (html:decode-character-references (html:safe-value-string markup)
+                                                           :attribute t))
+                   (checked (check (list (cons :value text)))))
+              (if (equal checked text) markup checked))
+            (check parts))))))
