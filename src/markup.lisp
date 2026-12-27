@@ -86,6 +86,22 @@ TEMPLATE-RENDER-ERROR. Literal text alone passes."
                               (%string-name name) (%string-name tag)
                               (ecase kind (:js "JavaScript") (:css "CSS") (:html "nested HTML")))))))
 
+(defclass quoted-translation (html:safe-html) ()
+  (:documentation "0.7.2 (#17): an i18n result with a raw double quote in the
+translation. Its variables are escaped already, so text takes it as is and an
+attribute value needs only the quotes escaped (%FOR-ATTRIBUTE)."))
+
+(defun %for-attribute (value)
+  "VALUE, a QUOTED-TRANSLATION as the SAFE-ATTRIBUTE with its double quotes escaped."
+  (if (typep value 'quoted-translation)
+      (html:safe-attribute
+       (with-output-to-string (out)
+         (loop for char across (html:safe-value-string value)
+               do (if (char= char #\")
+                      (write-string "&quot;" out)
+                      (write-char char out)))))
+      value))
+
 (defun %attribute-safe-part-p (part)
   (and (member (car part) '(:value :expr))
        (html:safe-in-context-p (cdr part) :attribute)))
@@ -108,12 +124,14 @@ attribute (%CHECK-SCRIPT-ATTRIBUTE). The URL check first. One expression: the
 value itself when safe for :attribute. Parts with an attribute-safe value part:
 %JOINED-ATTRIBUTE. NIL: the default method's plain string."
   (%check-script-attribute tag name parts)
-  (or (%url-attribute-value tag name parts)
-      (let ((first (first parts)))
-        (cond ((and (eq (car first) :expr) (null (rest parts)))
-               (and (%attribute-safe-part-p first) (cdr first)))
-              ((some #'%attribute-safe-part-p parts) (%joined-attribute parts))
-              (t nil)))))
+  (let ((parts (loop for (kind . x) in parts
+                     collect (cons kind (if (eq kind :text) x (%for-attribute x))))))
+    (or (%url-attribute-value tag name parts)
+        (let ((first (first parts)))
+          (cond ((and (eq (car first) :expr) (null (rest parts)))
+                 (and (%attribute-safe-part-p first) (cdr first)))
+                ((some #'%attribute-safe-part-p parts) (%joined-attribute parts))
+                (t nil))))))
 
 (defun %string-name (name)
   "NAME as given, a symbol downcased."
@@ -168,7 +186,7 @@ earlier one has: the first wins, as HTML parsers keep it (0.2.0, #6)."
   (let ((out (tp:text-emitter-stream e)))
     (ecase position
       ((:text :raw) (%write-value value :text #'html:escape-text out))
-      (:attr (%write-value value :attribute #'html:escape-attribute out))))
+      (:attr (%write-value (%for-attribute value) :attribute #'html:escape-attribute out))))
   nil)
 
 ;;; Captures: the inherited capture emitter (a fresh instance of the same

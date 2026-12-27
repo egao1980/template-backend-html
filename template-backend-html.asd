@@ -44,6 +44,7 @@
                (:file "context-test")
                (:file "safe-url-test")
                (:file "review-test")
+               (:file "quoted-translation-test")
                (:module "fixtures" :components ((:static-file "jinja-markup.sexp")
                                                 (:static-file "gen-jinja-markup.py")
                                                 (:static-file "jinja-i18n.sexp")

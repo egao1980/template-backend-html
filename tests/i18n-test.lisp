@@ -66,4 +66,4 @@
   (testing "a raw double quote in the translation: text-only, escaped in an attribute (fail-safe; Jinja breaks the attribute)"
     (ok (equal (render "<p title=\"{{ _('Say %(w)s', w=x) }}\">{{ _('Say %(w)s', w=x) }}</p>" (dict "x" "<i>")
                        :environment (i18n-env))
-               "<p title=\"Sag &quot;&amp;lt;i&amp;gt;&quot;\">Sag \"&lt;i&gt;\"</p>"))))
+               "<p title=\"Sag &quot;&lt;i&gt;&quot;\">Sag \"&lt;i&gt;\"</p>"))))
